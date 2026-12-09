@@ -95,6 +95,7 @@ const pages={
       if(cs.some(c=>c.etape==='RDV'))return[2,cs.filter(c=>c.etape==='RDV').length+' en RDV'];if(cs.some(c=>c.etape==='Contacté'))return[1,cs.filter(c=>c.etape==='Contacté').length+' contacté(s)'];return[0,'à lancer']};
     return `
     <p class="date">${new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}).replace(/^./,x=>x.toUpperCase())}</p>
+    ${(new Date().getHours()>=16||new Date().getHours()<10)?carteSourcing(false):''}
     <h1 class="bonjour">Bonjour Lou,<br>${nb?nb+' chose'+(nb>1?'s':'')+' à faire':'tout est calme'}</h1>
     ${chez.length?`<h2>Chez le client <small>${chez.length}</small></h2>
     <div class="pods">${chez.map(c=>{const j=c.date&&c.date>=a?Math.round((new Date(c.date+'T12:00')-new Date(a+'T12:00'))/864e5):null;
@@ -314,6 +315,39 @@ document.addEventListener('click',e=>{
 $('#feuille')?.addEventListener('click',e=>{if(e.target.id==='feuille')e.target.close()});
 
 // ---------- Sourcing : trier les profils remontés en un geste ----------
+// ---------- Sourcing de demain : Lou dit, poste par poste, ce qu'on fait au prochain passage (10h, lundi au vendredi) ----------
+const CHOIX_S=[['continuer','On continue'],['boost','Coup de boost'],['sauter','Pas demain'],['arreter','Stop']];
+function prochainSourcing(){const d=new Date();if(d.getDay()>=1&&d.getDay()<=5&&d.getHours()<10)return d;
+  do{d.setDate(d.getDate()+1)}while(d.getDay()===0||d.getDay()===6);return d}
+const jourIso=d=>new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+function choixSourcing(){const pour=jourIso(prochainSourcing()),c={...((S.kv.sourcing_choix||{})[pour]||{})};
+  for(const a of S.attente)if(a.type==='sourcing'&&a.valeur?.pour===pour)c[a.cible_id]=a.valeur.choix;return {pour,c}}
+function carteSourcing(complete){
+  const {pour,c}=choixSourcing(),d=new Date(pour+'T10:00'),auj0=jourIso(new Date());
+  const dem=new Date();dem.setDate(dem.getDate()+1);const quand=(pour===auj0?'ce matin':pour===jourIso(dem)?'demain':d.toLocaleDateString('fr-FR',{weekday:'long'}))+' à 10h';
+  const actifs=S.postes.filter(p=>p.statut==='Sourcing en cours'),pause=S.postes.filter(p=>p.statut==='En pause');
+  const restants=actifs.filter(p=>!c[p.id]).length;
+  if(!complete&&!restants)return '';
+  return `<section class="cs-reglage" id="reglage"><h2 style="margin-top:0">Sourcing ${esc(quand)} <small>${restants?restants+' à régler':'tout est réglé'}</small></h2>
+    <p class="petit" style="margin:-4px 2px 10px">Sans réponse, on continue comme avant.</p>
+    ${actifs.map(p=>`<div class="rg"><div class="rg-t"><b>${esc(titreP(p))}</b><span class="petit">${esc(clientCourt(p))}</span></div>
+      <div class="seg">${CHOIX_S.map(([k,l])=>`<button class="${(c[p.id]||'')===k?'on '+k:''}" data-rg="${p.id}|${k}">${l}</button>`).join('')}</div></div>`).join('')}
+    ${pause.length?`<details ${complete?'open':''}><summary>En pause (${pause.length})</summary>${pause.map(p=>`<div class="rg"><div class="rg-t"><b>${esc(titreP(p))}</b><span class="petit">${esc(clientCourt(p))}</span></div>
+      <div class="seg">${c[p.id]==='reprendre'?'<button class="on continuer" disabled>Reprend '+esc(quand)+'</button>':`<button data-rg="${p.id}|reprendre">Reprendre</button>`}</div></div>`).join('')}</details>`:''}
+  </section>`;
+}
+async function reglerSourcing(b){
+  const [pid,choix]=b.dataset.rg.split('|'),p=poste(pid),{pour}=choixSourcing();
+  if(choix==='arreter'&&!confirm(`Mettre « ${titreP(p)} » en pause jusqu'à ce que tu le reprennes ?`))return;
+  try{await changer('sourcing',+pid,{choix,pour},async()=>{S.attente.push({type:'sourcing',cible_id:+pid,valeur:{choix,pour}});
+      if(choix==='arreter')p.statut='En pause';if(choix==='reprendre')p.statut='Sourcing en cours'});
+    majBadge();afficher.garde=true;afficher()}catch{}
+}
+function majBadge(){try{const {c}=choixSourcing(),n=S.postes.filter(p=>p.statut==='Sourcing en cours'&&!c[p.id]).length,h=new Date().getHours();
+  const voir=n&&(h>=16||h<10);document.querySelector('#bas a[data-p=sourcing]')?.classList.toggle('pastille',!!voir);
+  if(navigator.setAppBadge)voir?navigator.setAppBadge(n):navigator.clearAppBadge()}catch{}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-rg]');if(b)reglerSourcing(b)});
+
 // ---------- Sourcing façon Tinder : une pile de profils par poste ----------
 const VERDICT={ok:['Excellent','ok'],mid:['Transférable','warn'],bof:['Bof','gris']};
 const aTrier=(tard)=>S.candidats.filter(c=>c.base==='tri'&&!!c.en_attente===!!tard&&OUVERTS.includes(poste(c.poste_id)?.statut));
@@ -323,7 +357,7 @@ pages.sourcing=async(pid)=>{
   const vus=aTrier(),ids=[...new Set(vus.map(c=>c.poste_id))].sort((a,b)=>vus.filter(c=>c.poste_id==b).length-vus.filter(c=>c.poste_id==a).length);
   if(!pid){
     titre('Sourcing');
-    return `<h1 class="bonjour" style="font-size:30px">${vus.length?vus.length+' profil'+(vus.length>1?'s':'')+' à trier':'Tout est trié'}</h1>
+    return `${carteSourcing(true)}<h1 class="bonjour" style="font-size:30px;margin-top:22px">${vus.length?vus.length+' profil'+(vus.length>1?'s':'')+' à trier':'Tout est trié'}</h1>
     ${ids.concat([...new Set(aTrier(true).map(c=>c.poste_id))].filter(i=>!ids.includes(i))).map(i=>{const p=poste(i),n=vus.filter(c=>c.poste_id==i),t=aTrier(true).filter(c=>c.poste_id==i).length;return `<a class="ligne" href="#sourcing/${i}"><span class="av" style="background:var(--accent);color:#fff">${n.length}</span><span class="t"><span class="n">${esc(titreP(p))}</span><span class="s">${esc(clientCourt(p))} · ${n.filter(c=>c.verdict==='ok').length} excellent(s)${t?' · '+t+' pour plus tard':''}</span></span><span class="fl">›</span></a>`}).join('')
       ||'<p class="vide">Le prochain lot arrive après le sourcing de la nuit.</p>'}
     <p class="petit" style="margin-top:14px">Dans chaque poste : glisse à droite pour que le profil soit contacté, à gauche pour l'écarter.</p>`;
@@ -519,7 +553,7 @@ async function afficher(){
   const f=pages[nom]?nom:'aujourdhui';
   document.querySelectorAll('#bas a').forEach(a=>a.classList.toggle('on',a.dataset.p===({poste:'postes',c:'',candidats:'',e:'commercial',clients:'commercial'}[f]??f)));
   try{$('#vue').innerHTML=await pages[f](id)}catch(e){console.error(e);$('#vue').innerHTML='<p class="vide">Impossible de charger. Vérifie le réseau.</p>'}
-  document.body.classList.toggle('accueil',f==='aujourdhui');
+  document.body.classList.toggle('accueil',f==='aujourdhui');majBadge();
   if(f==='sourcing')dessinerPile();
   if(f==='candidats')remplirListeCand();
   if(!afficher.garde)window.scrollTo(0,0);afficher.garde=false;

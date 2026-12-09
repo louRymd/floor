@@ -175,7 +175,7 @@ details summary{cursor:pointer;color:var(--muted);font-weight:600;padding:8px 2p
 #toast{display:flex;align-items:center;gap:14px}
 #toast .annuler{background:none;border:0;color:#ff9db4;font-weight:600;padding:0;cursor:pointer}
 .pod.sans .pd{color:var(--muted);font-weight:500}
-#toast{width:max-content;white-space:nowrap}
+#toast{width:max-content;max-width:calc(100vw - 32px)}
 
 /* sourcing façon Tinder */
 .pile{position:relative;height:calc(100svh - 250px - var(--safe-t) - var(--safe-b));min-height:380px;margin:4px 0 14px}
@@ -206,3 +206,17 @@ details summary{cursor:pointer;color:var(--muted);font-weight:600;padding:8px 2p
 .plustard-lien{display:block;margin:0 0 8px;padding:9px 14px;border-radius:12px;background:var(--panel);box-shadow:var(--ombre);font-size:14px;font-weight:600}
 .boutons-pile{gap:12px}
 .rond-b.petit-b{line-height:1.05}
+
+/* réglage du sourcing */
+.cs-reglage{background:var(--panel);border-radius:var(--r);box-shadow:var(--ombre);padding:16px 14px 8px;margin:6px 0 18px}
+.rg{padding:10px 0;border-top:1px solid var(--line)}
+.rg-t{display:flex;flex-direction:column;margin-bottom:8px}
+.rg-t b{font-weight:600;font-size:15px}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;background:var(--soft);border-radius:12px;padding:3px}
+.seg button{border:0;background:none;border-radius:9px;padding:8px 2px;font-size:12.5px;font-weight:500;color:var(--muted);cursor:pointer;line-height:1.15}
+.seg button.on{background:var(--panel);color:var(--ink);font-weight:600;box-shadow:var(--ombre)}
+.seg button.on.boost{background:var(--accent);color:#fff}
+.seg button.on.arreter{color:var(--accent)}
+.seg button:only-child{grid-column:1/-1}
+#bas a.pastille{position:relative}
+#bas a.pastille::after{content:"";position:absolute;top:0;right:calc(50% - 16px);width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--panel)}
