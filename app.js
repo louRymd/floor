@@ -53,7 +53,7 @@ const postesOuverts=()=>{const pr=S.kv.prio||{},masq=new Set(pr.masques||[]),ord
   return S.postes.filter(p=>OUVERTS.includes(p.statut)).sort((a,b)=>{const ia=ord.indexOf(String(a.id)),ib=ord.indexOf(String(b.id));return (ia<0?999:ia)-(ib<0?999:ib)||(a.ordre??999)-(b.ordre??999)})
     .map(p=>({...p,masque:masq.has(String(p.id))}))};
 
-function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2600)}
+function toast(t,annuler){const e=$('#toast');e.textContent=t;if(annuler){const b=document.createElement('button');b.textContent='Annuler';b.className='annuler';b.onclick=()=>{e.hidden=true;annuler()};e.append(b)}e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,annuler?5000:2600)}
 
 // Enregistre un changement : journal pour le Mac + copie à jour pour l'affichage
 async function changer(type,cible_id,valeur,local){
@@ -74,7 +74,8 @@ const pages={
     const a=auj(),prochains=rdv.filter(c=>c.date&&c.date>=a&&!['Placé','Arrêté','Décision'].includes(c.statut)).sort((x,y)=>(x.date+(x.heure||'')).localeCompare(y.date+(y.heure||'')));
     const acaler=rdv.filter(c=>c.statut==='Entretien à caler'||(['Entretien','2e entretien'].includes(c.statut)&&(!c.date||c.date<a)));
     const decision=rdv.filter(c=>c.statut==='Décision');
-    const traiter=S.candidats.filter(c=>A_TRAITER.includes(c.suivi)&&c.base!=='tri'&&c.etape!=='Out');
+    const chez=rdv.filter(c=>!['Placé','Arrêté'].includes(c.statut)).sort((x,y)=>{const k=c=>c.date&&c.date>=a?'0'+c.date+(c.heure||''):c.statut==='Décision'?'1':c.statut==='Entretien à caler'?'2':'3';return k(x).localeCompare(k(y))});
+    const traiter=S.candidats.filter(c=>A_TRAITER.includes(c.suivi)&&c.base!=='tri'&&c.etape!=='Out'&&OUVERTS.includes(poste(c.poste_id)?.statut));
     const todos=S.todos.filter(t=>!t.fait).sort((x,y)=>(x.rang??999)-(y.rang??999)||String(x.echeance||'9').localeCompare(String(y.echeance||'9')));
     const faits=S.todos.filter(t=>t.fait).sort((x,y)=>String(y.fait_le).localeCompare(String(x.fait_le))).slice(0,5);
     const quand=c=>{const d=new Date(c.date+'T12:00'),j=Math.round((d-new Date(a+'T12:00'))/864e5);return (j===0?'Aujourd\'hui':j===1?'Demain':d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'short'}))+(c.heure?' · '+c.heure:'')};
@@ -82,11 +83,12 @@ const pages={
     const actions=[
       ...acaler.map(c=>({av:c.nom,t:c.nom,s:(c.statut==='Entretien à caler'?'Entretien à caler':'Entretien à recaler')+' · '+clientCourt(c.p),go:'Caler',urg:1,attr:`data-rdv="${c.p.id}|${esc(c.id)}"`})),
       ...decision.map(c=>({av:c.nom,t:c.nom,s:'Attend la décision · '+clientCourt(c.p),go:'Relancer',attr:`data-rdv="${c.p.id}|${esc(c.id)}"`}))];
-    const lib={'A répondu':['A répondu','Répondre'],'À appeler':['À appeler','Appeler'],'Brouillon prêt':['Brouillon prêt','Envoyer']};
-    const attente=traiter.map(c=>({av:nomC(c),t:nomC(c),s:lib[c.suivi][0]+' · '+([titreP(poste(c.poste_id)||{})||c.titre,poste(c.poste_id)?clientCourt(poste(c.poste_id)):''].filter(Boolean).join(' · ')),go:lib[c.suivi][1],urg:c.suivi==='A répondu',attr:`data-cand="${c.id}"`,k:c.suivi}))
+    const lib={'A répondu':['A répondu à ton message','Répondre'],'À appeler':['À appeler','Appeler'],'Brouillon prêt':['Brouillon prêt à envoyer','Envoyer']};
+    const depuis=c=>c.dernier_contact?' le '+dateFr(String(c.dernier_contact).slice(0,10)):'';
+    const attente=traiter.map(c=>({id:c.id,av:nomC(c),t:nomC(c),s:lib[c.suivi][0]+depuis(c)+' · '+titreP(poste(c.poste_id)),go:lib[c.suivi][1],urg:c.suivi==='A répondu',attr:`data-cand="${c.id}"`,k:c.suivi}))
       .sort((x,y)=>(x.k==='A répondu'?0:1)-(y.k==='A répondu'?0:1));
     const ligneA=x=>`<button class="ligne" ${x.attr}><span class="av">${esc(initiales(x.av))}</span><span class="t"><span class="n">${esc(x.t)}</span><span class="s">${esc(x.s)||'&nbsp;'}</span></span><span class="go ${x.urg?'urg':''}">${esc(x.go)}</span></button>`;
-    const nb=actions.length+todos.length+traiter.filter(c=>c.suivi==='A répondu').length;
+    const nb=actions.length+todos.length+attente.length;
     const etapeMax=p=>{const cs=S.candidats.filter(c=>c.poste_id==p.id&&c.base!=='tri'),ch=(ex[p.id]?.candidats||[]).filter(c=>c.statut!=='Arrêté');
       if(ch.some(c=>c.statut==='Décision'))return[5,'décision en attente'];if(ch.some(c=>/ntretien/.test(c.statut)))return[4,ch.length+' chez le client'];
       if(ch.length||cs.some(c=>c.etape==='Présenté'))return[3,(ch.length||cs.filter(c=>c.etape==='Présenté').length)+' présenté(s)'];
@@ -94,13 +96,15 @@ const pages={
     return `
     <p class="date">${new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}).replace(/^./,x=>x.toUpperCase())}</p>
     <h1 class="bonjour">Bonjour Lou,<br>${nb?nb+' chose'+(nb>1?'s':'')+' à faire':'tout est calme'}</h1>
-    ${h?`<div class="hero"><p class="k">${esc(quand(h))} · ${esc(h.statut==='Entretien'||h.statut==='2e entretien'?h.statut.toLowerCase()+' chez le client':h.statut)}</p><p class="qui">${esc(h.nom)}</p><p class="quoi">${esc(titreP(h.p))} · ${esc(clientCourt(h.p))}${h.etape?' · '+esc(h.etape):''}</p>
-      <div class="bts">${telH?`<a href="tel:${esc(telH)}">Appeler</a>`:`<button data-rdv="${h.p.id}|${esc(h.id)}">Ouvrir</button>`}<button data-rdv="${h.p.id}|${esc(h.id)}" data-direct="1">Décaler</button></div></div>`:''}
-    ${prochains.length>1?`<div class="liste">${prochains.slice(1).map(c=>`<button class="ligne" data-rdv="${c.p.id}|${esc(c.id)}"><span class="av">${esc(initiales(c.nom))}</span><span class="t"><span class="n">${esc(c.nom)}</span><span class="s">${esc(quand(c))} · ${esc(clientCourt(c.p))}</span></span><span class="fl">›</span></button>`).join('')}</div>`:''}
+    ${chez.length?`<h2>Chez le client <small>${chez.length}</small></h2>
+    <div class="pods">${chez.map(c=>{const j=c.date&&c.date>=a?Math.round((new Date(c.date+'T12:00')-new Date(a+'T12:00'))/864e5):null;
+      const bas=j===null?({'Entretien à caler':'à caler','Décision':'décision attendue','Présenté':'présenté'}[c.statut]||String(c.statut||'').toLowerCase()):(j===0?'Aujourd\'hui':j===1?'Demain':new Date(c.date+'T12:00').toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'}))+(c.heure?' · '+c.heure:'');
+      return `<button class="pod ${j!==null&&j<=1?'proche':''} ${j===null?'sans':''}" data-rdv="${c.p.id}|${esc(c.id)}"><span class="rond">${esc(initiales(c.nom))}</span><b>${esc(String(c.nom).split(' ')[0])}</b><span class="pp">${esc(titreP(c.p))}</span><span class="pd">${esc(bas)}</span></button>`}).join('')}</div>`:''}
     <h2>À faire <small>toucher pour agir</small></h2>
     ${actions.length?`<div class="liste">${actions.map(ligneA).join('')}</div>`:'<p class="vide">Aucun entretien à caler.</p>'}
-    ${attente.length?`<h2>Candidats qui attendent <small>${attente.length}</small></h2><div class="liste">${attente.slice(0,5).map(ligneA).join('')}</div>
-      ${attente.length>5?`<a class="btn sec" style="display:block;text-align:center" href="#candidats" data-voir="traiter">Voir les ${attente.length-5} autres</a>`:''}`:''}
+    ${attente.length?`<h2>Candidats qui attendent <small>${attente.length}</small></h2><p class="petit" style="margin:-4px 2px 10px">Glisse une ligne sur le côté si tu n'as rien à faire avec.</p>
+      <div class="liste" id="attente">${attente.map((x,i)=>ligneA(x).replace('<button class="ligne"',`<button class="ligne glisse" data-glisse="${x.id}"${i>=8?' hidden':''}`)).join('')}</div>
+      ${attente.length>8?`<button class="btn sec" style="width:100%" id="voirtout">Voir les ${attente.length-8} autres</button>`:''}`:''}
     <h2>Mes tâches <small>${todos.length||''}</small></h2>
     <div class="liste" id="todos">
       ${todos.map(ligneTodo).join('')}
@@ -420,6 +424,26 @@ function remplirListeCand(){
   $('#lcand').innerHTML=l.slice(0,200).map(ligneCand).join('')||'<p class="vide" style="padding:12px">Personne.</p>';
   $('#ncand').textContent=l.length+' candidat(s)'+(l.length>200?' · 200 affichés, affine la recherche':'');
 }
+
+// ---------- glisser une ligne pour la retirer de « qui attendent » ----------
+let G=null;
+document.addEventListener('touchstart',e=>{const l=e.target.closest('[data-glisse]');if(!l)return;G={l,x:e.touches[0].clientX,y:e.touches[0].clientY,dx:0,on:false}},{passive:true});
+document.addEventListener('touchmove',e=>{if(!G)return;const dx=e.touches[0].clientX-G.x,dy=e.touches[0].clientY-G.y;
+  if(!G.on){if(Math.abs(dy)>Math.abs(dx)&&Math.abs(dy)>8){G=null;return}if(Math.abs(dx)<10)return;G.on=true}
+  G.dx=dx;G.l.style.transition='none';G.l.style.transform=`translateX(${dx}px)`;G.l.style.opacity=String(Math.max(.25,1-Math.abs(dx)/260))},{passive:true});
+document.addEventListener('touchend',()=>{if(!G)return;const {l,dx,on}=G;G=null;if(!on)return;
+  l.style.transition='transform .2s,opacity .2s';
+  if(Math.abs(dx)<90){l.style.transform='';l.style.opacity='';return}
+  l.style.transform=`translateX(${dx>0?'110%':'-110%'})`;l.style.opacity='0';l.dataset.glisse_fait='1';
+  setTimeout(()=>retirerAttente(+l.dataset.glisse,l),200)});
+document.addEventListener('click',e=>{const l=e.target.closest('[data-glisse_fait]');if(l){e.stopImmediatePropagation();e.preventDefault()}},true);
+async function retirerAttente(id,l){
+  const c=S.candidats.find(x=>x.id===id),avant=c.suivi??null;l.hidden=true;
+  try{await changer('suivi',id,{suivi:'',avant},async()=>{await DB.maj('candidats',id,{suivi:''});c.suivi=''});
+    toast(nomC(c)+' retiré de la liste',async()=>{try{await changer('suivi',id,{suivi:avant,avant:''},async()=>{await DB.maj('candidats',id,{suivi:avant});c.suivi=avant});afficher.garde=true;afficher()}catch{}})}
+  catch{l.hidden=false;l.style.transform='';l.style.opacity='';delete l.dataset.glisse_fait}
+}
+document.addEventListener('click',e=>{if(e.target.id==='voirtout'){document.querySelectorAll('#attente [hidden]').forEach(x=>x.hidden=false);e.target.remove()}});
 
 // ---------- le + : ajouter vite, d'où qu'on soit ----------
 function feuillePlus(){
