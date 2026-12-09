@@ -3,7 +3,7 @@
 <meta name="theme-color" content="#000000"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Floor">
 <meta name="robots" content="noindex,nofollow">
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icone-180.png"><link rel="icon" href="icone-192.png"><title>Floor</title>
-<link rel="stylesheet" href="style.css?v=1"></head><body>
+<link rel="stylesheet" href="style.css?v=3"></head><body>
 <header id="haut"><button id="retour" aria-label="Retour" hidden>‹</button><h1 id="titre">Floor</h1><span id="etat" role="status"></span></header>
 <form id="porte" hidden>
   <img src="icone-192.png" alt="" width="96" height="96">
@@ -20,10 +20,12 @@
   <a href="#postes" data-p="postes"><b>▤</b>Postes</a>
   <a href="#candidats" data-p="candidats"><b>☺</b>Candidats</a>
   <a href="#clients" data-p="clients"><b>◆</b>Clients</a>
+  <a href="#treso" data-p="treso"><b>€</b>Tréso</a>
 </nav>
+<dialog id="feuille"></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=1"></script>
+<script src="app.js?v=3"></script>
 <script>
 if("serviceWorker" in navigator && !window.FAUX_DB){
   const avait=!!navigator.serviceWorker.controller;let fait=false;

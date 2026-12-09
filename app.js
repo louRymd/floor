@@ -7,6 +7,8 @@ const ETAPES=['À contacter','Contacté','RDV','Présenté','À voir','Recruté'
 const SUIVIS=['','A répondu','À appeler','Brouillon prêt','Contacté','Relancé','À relancer','Sans réponse','Refuse','Invit LinkedIn','Invit Mail','Ne correspond pas au poste'];
 const ETAPES_E=['À contacter','Contacté','Lead chaud','RDV programmé','Offre envoyée','Signé',"Pas pour l'instant"];
 const OUVERTS=['Sourcing en cours','En pause'];
+const STATUTS=['Présenté','Entretien à caler','Entretien','2e entretien','Décision','Placé','Arrêté'];
+const uid=()=>Math.random().toString(36).slice(2,9);
 const A_TRAITER=['A répondu','À appeler','Brouillon prêt'];
 const coulEtape=e=>({'Présenté':'ok','RDV':'ok','Recruté':'ok','Contacté':'','À contacter':'gris','Out':'bad','Signé':'ok','Lead chaud':'warn','Offre envoyée':'warn','RDV programmé':'ok'}[e]??'gris');
 const coulStatut=s=>({'Entretien':'ok','2e entretien':'ok','Décision':'bad','Placé':'ok','Présenté':'','Entretien à caler':'warn','Arrêté':'gris'}[s]??'');
@@ -26,6 +28,7 @@ const DB=window.FAUX_DB||{
   async tout(t,ordre){let q=sb.from(t).select('*');if(ordre)q=q.order(ordre,{ascending:false});const {data,error}=await q.limit(5000);if(error)throw error;return data},
   async ou(t,col,val,ordre){const {data,error}=await sb.from(t).select('*').eq(col,val).order(ordre||'id',{ascending:false});if(error)throw error;return data},
   async maj(t,id,champs){const {error}=await sb.from(t).update(champs).eq('id',id);if(error)throw error},
+  async majKv(cle,valeur){const {error}=await sb.from('kv').update({valeur}).eq('cle',cle);if(error)throw error},
   async ajout(t,ligne){const {error}=await sb.from(t).insert(ligne);if(error)throw error},
 };
 
@@ -55,7 +58,7 @@ async function changer(type,cible_id,valeur,local){
     await DB.ajout('changements',{type,cible_id,valeur});
     if(local)await local();
     S.attente.push({type,cible_id,valeur});
-    toast('Enregistré · arrivera sur le Mac au rallumage');
+    toast('Enregistré · arrive sur le Mac en 1 min (ou à son rallumage)');
   }catch(e){console.error(e);toast('Pas enregistré : vérifie le réseau et réessaie');throw e}
 }
 
@@ -71,11 +74,10 @@ const pages={
     const todos=S.todos.filter(t=>!t.fait).sort((x,y)=>(x.rang??999)-(y.rang??999)||String(x.echeance||'9').localeCompare(String(y.echeance||'9')));
     const faits=S.todos.filter(t=>t.fait).sort((x,y)=>String(y.fait_le).localeCompare(String(x.fait_le))).slice(0,5);
     const jr=d=>{const x=new Date(d+'T12:00');return `<div class="j">${x.toLocaleDateString('fr-FR',{weekday:'short'})}<b>${x.getDate()}</b>${x.toLocaleDateString('fr-FR',{month:'short'})}</div>`};
-    const lienCand=c=>{const f=S.candidats.find(x=>nomC(x).toLowerCase()===String(c.nom||'').toLowerCase());return f?`#c/${f.id}`:`#poste/${c.p.id}`};
     return `
     <h2>Prochains rendez-vous</h2>
-    ${prochains.length?`<div class="liste">${prochains.map(c=>`<a class="ligne rdv" href="${lienCand(c)}">${jr(c.date)}<span class="t"><span class="n">${esc(c.nom)}</span><span class="s">${esc(clientCourt(c.p))} · ${esc(c.statut)}${c.heure?' · '+esc(c.heure):''}</span></span></a>`).join('')}</div>`:'<p class="vide">Aucun rendez-vous à venir.</p>'}
-    ${acaler.length?`<h2>À caler</h2><div class="liste">${acaler.map(c=>`<a class="ligne" href="${lienCand(c)}"><span class="t"><span class="n">${esc(c.nom)}</span><span class="s">${esc(clientCourt(c.p))}${c.date?' · prévu le '+dateFr(c.date):''}</span></span>${tag(c.statut,coulStatut(c.statut))}</a>`).join('')}</div>`:''}
+    ${prochains.length?`<div class="liste">${prochains.map(c=>`<button class="ligne rdv" data-rdv="${c.p.id}|${esc(c.id)}">${jr(c.date)}<span class="t"><span class="n">${esc(c.nom)}</span><span class="s">${esc(clientCourt(c.p))} · ${esc(c.statut)}${c.heure?' · '+esc(c.heure):''}</span></span><span class="fl">›</span></button>`).join('')}</div>`:'<p class="vide">Aucun rendez-vous à venir.</p>'}
+    ${acaler.length?`<h2>À caler</h2><div class="liste">${acaler.map(c=>`<button class="ligne" data-rdv="${c.p.id}|${esc(c.id)}"><span class="t"><span class="n">${esc(c.nom)}</span><span class="s">${esc(clientCourt(c.p))}${c.date?' · prévu le '+dateFr(c.date):''}</span></span>${tag(c.statut,coulStatut(c.statut))}</button>`).join('')}</div>`:''}
     <h2>Mes tâches</h2>
     <div class="liste" id="todos">
       ${todos.map(ligneTodo).join('')||''}
@@ -107,7 +109,8 @@ const pages={
     return `<div class="carte"><b>${esc(p.titre)}</b><div class="petit">${esc(p.client)}</div>
       <div class="chiffres">${tag(p.statut,OUVERTS.includes(p.statut)?'':'gris')}${p.salaire?tag(p.salaire,'gris'):''}${p.lieu?tag(p.lieu,'gris'):''}${p.ouvert_le?tag('ouvert le '+dateFr(p.ouvert_le),'gris'):''}</div>
       ${ex.note?`<p class="texte" style="margin:8px 0 0">« ${esc(ex.note)} »</p>`:''}</div>
-      ${(ex.candidats||[]).length?`<h2>Chez le client</h2><div class="liste">${ex.candidats.map(c=>`<div class="ligne"><span class="t"><span class="n">${esc(c.nom)}</span><span class="s">${c.date?dateFr(c.date):''}${c.heure?' · '+esc(c.heure):''}${c.etape?' · '+esc(c.etape):''}</span></span>${tag(c.statut,coulStatut(c.statut))}</div>`).join('')}</div>`:''}
+      ${OUVERTS.includes(p.statut)?`<h2>Chez le client</h2><div class="liste">${(ex.candidats||[]).map(c=>`<button class="ligne" data-rdv="${p.id}|${esc(c.id)}"><span class="t"><span class="n">${esc(c.nom)}</span><span class="s">${c.date?dateFr(c.date):''}${c.heure?' · '+esc(c.heure):''}${c.etape?' · '+esc(c.etape):''}</span></span>${tag(c.statut,coulStatut(c.statut))}</button>`).join('')}<button class="ligne" data-rdv="${p.id}|"><span class="t"><span class="n" style="color:var(--accent)">+ Ajouter un candidat chez le client</span></span></button></div>
+      <div class="actions"><button class="btn sec" data-pnote="${p.id}">${ex.note?'Modifier':'Écrire'} la note du poste</button></div>`:''}
       ${groupes.map(([e,l])=>`<h2>${esc(e)} · ${l.length}</h2><div class="liste">${l.map(ligneCand).join('')}</div>`).join('')||'<p class="vide">Aucun candidat en cours en ligne pour ce poste.</p>'}
       ${p.brief?`<details><summary>Brief du poste</summary><div class="carte texte">${esc(p.brief)}</div></details>`:''}`;
   },
@@ -129,7 +132,7 @@ const pages={
       ${c.titre||c.entreprise?`<div>${esc(c.titre||'')}${c.entreprise?' · '+esc(c.entreprise):''}</div>`:''}
       ${c.ville?`<div class="petit">${esc(c.ville)}</div>`:''}
       <div class="chiffres">${tag(c.etape,coulEtape(c.etape))}${c.suivi?tag(c.suivi,A_TRAITER.includes(c.suivi)?'warn':'gris'):''}${c.verdict?tag(c.verdict,'gris'):''}</div>
-      <div class="actions">${tel?`<a class="btn" href="tel:${esc(tel)}">Appeler</a>`:''}${c.email?`<a class="btn sec" href="mailto:${esc(c.email)}">E-mail</a>`:''}${c.linkedin?`<a class="btn sec" href="${esc(c.linkedin)}" target="_blank" rel="noopener">LinkedIn</a>`:''}</div></div>
+      <div class="actions">${p&&OUVERTS.includes(p.statut)?`<button class="btn sec" data-cand="${c.id}">⚡ Actions rapides</button>`:''}${tel?`<a class="btn" href="tel:${esc(tel)}">Appeler</a>`:''}${c.email?`<a class="btn sec" href="mailto:${esc(c.email)}">E-mail</a>`:''}${c.linkedin?`<a class="btn sec" href="${esc(c.linkedin)}" target="_blank" rel="noopener">LinkedIn</a>`:''}</div></div>
     <div class="liste">
       <div class="champ"><label>Poste</label><span class="v">${p?`<a href="#poste/${p.id}">${esc(titreP(p))} · ${esc(clientCourt(p))}</a>`:'—'}</span></div>
       <div class="champ"><label for="cetape">Étape</label><select id="cetape">${ETAPES.concat(ETAPES.includes(c.etape)||!c.etape?[]:[c.etape]).map(e=>`<option ${e===c.etape?'selected':''}>${esc(e)}</option>`).join('')}${c.etape?'':'<option selected value="">—</option>'}</select></div>
@@ -168,7 +171,148 @@ const pages={
     <h2>Historique</h2>${blocNotes(notes)}`;
   },
 };
-function ligneCand(c){const p=poste(c.poste_id);return `<a class="ligne" href="#c/${c.id}"><span class="t"><span class="n">${esc(nomC(c))}</span><span class="s">${esc([c.titre,p?clientCourt(p):''].filter(Boolean).join(' · '))||'&nbsp;'}</span></span>${A_TRAITER.includes(c.suivi)?tag(c.suivi,'warn'):tag(c.etape,coulEtape(c.etape))}</a>`}
+// ---------- Ma semaine (« chez le client ») : modifiable depuis le téléphone ----------
+const extras=pid=>{const k=S.kv.suivi||(S.kv.suivi={});k.extras=k.extras||{};return k.extras[pid]||(k.extras[pid]={candidats:[],note:''})};
+async function majSemaine(valeur,local,garderOuvert){
+  await changer('kv',null,valeur,async()=>{local();S.kv.suivi.maj=new Date().toISOString();S.kv.suivi.par='Lou (téléphone)';await DB.majKv('suivi',JSON.stringify(S.kv.suivi))});
+  if(!garderOuvert){$('#feuille').close();afficher.garde=true;await afficher()}
+}
+function feuilleRdv(pid,cid,ficheConnue){
+  const p=poste(pid),x=extras(pid),c=cid?x.candidats.find(y=>y.id===cid):null,v=c||{nom:ficheConnue?nomC(ficheConnue):'',statut:'Entretien',date:'',heure:'',etape:''};
+  const fiche=ficheConnue||c&&S.candidats.find(y=>nomC(y).toLowerCase()===String(c.nom||'').toLowerCase()||(y.poste_id==pid&&String(c.nom||'').toLowerCase()===String(y.prenom||'').toLowerCase()));
+  const f=$('#feuille');
+  f.innerHTML=`<form method="dialog" id="frdv"><h3>${c?esc(c.nom):'Nouveau candidat'} <span class="petit">· ${esc(clientCourt(p))}</span></h3>
+    <label>Nom<input id="rnom" value="${esc(v.nom)}" required></label>
+    <label>Statut<select id="rstatut">${STATUTS.concat(STATUTS.includes(v.statut)?[]:[v.statut]).map(s=>`<option ${s===v.statut?'selected':''}>${esc(s)}</option>`).join('')}</select></label>
+    <div class="deux"><label>Date<input id="rdate" type="date" value="${esc(v.date||'')}"></label><label>Heure<input id="rheure" value="${esc(v.heure||'')}" placeholder="10h30"></label></div>
+    <label>Précision<input id="retape" value="${esc(v.etape||'')}" placeholder="avec le DG, en visio…"></label>
+    <div class="actions"><button class="btn" id="rok" value="ok">Enregistrer</button><button class="btn sec" value="non" formnovalidate>Annuler</button></div>
+    <div class="actions">${fiche?`<a class="btn sec" href="#c/${fiche.id}" id="rfiche">Voir sa fiche</a>`:''}${c?`<button class="btn rouge" value="retirer" formnovalidate>Retirer</button>`:''}</div></form>`;
+  f.showModal();
+  $('#rfiche')?.addEventListener('click',()=>f.close());
+  $('#frdv').onsubmit=async e=>{
+    const choix=e.submitter?.value;if(choix==='non'||!choix)return;
+    e.preventDefault();
+    if(choix==='retirer'){if(!confirm('Retirer '+c.nom+' de la liste chez le client ?'))return;
+      return majSemaine({poste_id:+pid,cand_id:c.id,supprimer:true},()=>{x.candidats=x.candidats.filter(y=>y.id!==c.id)})}
+    const n={id:c?.id||uid(),nom:$('#rnom').value.trim(),statut:$('#rstatut').value,date:$('#rdate').value,heure:$('#rheure').value.trim(),etape:$('#retape').value.trim()};
+    if(!n.nom)return;
+    if(n.statut==='Placé'&&!confirm('« Placé » passera le poste en Pourvu sur le Mac. On continue ?'))return;
+    try{
+      await majSemaine({poste_id:+pid,cand:n},()=>{const i=x.candidats.findIndex(y=>y.id===n.id);if(i<0)x.candidats.push(n);else x.candidats[i]=n});
+      // lien tout seul : un candidat chez le client est au moins « Présenté » sur sa fiche
+      if(fiche&&!['Arrêté'].includes(n.statut)&&(RANG[fiche.etape]??-1)<RANG['Présenté'])
+        await changer('etape',fiche.id,{etape:'Présenté',avant:fiche.etape??null},async()=>{await DB.maj('candidats',fiche.id,{etape:'Présenté'});fiche.etape='Présenté'});
+      afficher.garde=true;afficher();
+    }catch{}
+  };
+}
+// ---------- « Pour faire quoi ? » : un menu pour chaque candidat, où qu'il soit ----------
+const RANG={'À contacter':0,'Contacté':1,'RDV':2,'À voir':3,'Présenté':4,'Recruté':6};
+const memeNom=(a,b)=>{a=String(a||'').trim().toLowerCase();b=String(b||'').trim().toLowerCase();return !!a&&!!b&&a===b};
+function relier(o){ // retrouve la fiche et la ligne « chez le client » d'une même personne
+  let fiche=o.id?S.candidats.find(c=>c.id===o.id):null,pid=o.pid||fiche?.poste_id,sem=null;
+  if(pid&&o.cid)sem=extras(pid).candidats.find(x=>x.id===o.cid);
+  if(!fiche&&sem)fiche=S.candidats.find(c=>memeNom(nomC(c),sem.nom))||S.candidats.find(c=>c.poste_id==pid&&memeNom(c.prenom,sem.nom));
+  if(fiche&&!sem&&fiche.poste_id)sem=extras(fiche.poste_id).candidats.find(x=>memeNom(x.nom,nomC(fiche))||memeNom(x.nom,fiche.prenom));
+  return {fiche,sem,pid:pid||fiche?.poste_id};
+}
+let MENU=null;
+function menuCand(o){
+  const {fiche,sem,pid}=MENU=relier(o),p=pid?poste(pid):null,nom=fiche?nomC(fiche):sem?.nom,tel=(fiche?.telephone||'').replace(/[^\d+]/g,'');
+  const chips=(liste,actu,act)=>`<div class="puces">${liste.map(v=>`<button class="${v===actu?'on':''}" data-act="${act}" data-v="${esc(v)}">${esc(v||'—')}</button>`).join('')}</div>`;
+  const f=$('#feuille');
+  f.innerHTML=`<h3>${esc(nom)}<span class="petit" style="display:block;font-weight:400">${esc([fiche?.titre,p?clientCourt(p):''].filter(Boolean).join(' · '))}</span></h3>
+  <p class="petit" style="margin:-4px 0 10px">Pour faire quoi ?</p>
+  <div class="menu">
+    ${tel?`<a class="btn" href="tel:${esc(tel)}">📞 Appeler</a>`:''}
+    ${fiche?.email?`<a class="btn sec" href="mailto:${esc(fiche.email)}">✉️ E-mail</a>`:''}
+    ${p&&OUVERTS.includes(p.statut)?`<button class="btn sec" data-act="rdv">📅 ${sem?'Modifier l\'entretien':'Caler un entretien'}</button>`:''}
+    <button class="btn sec" data-act="note">📝 Ajouter une note</button>
+    ${fiche?`<a class="btn sec" href="#c/${fiche.id}" data-act="fermer">👤 Voir la fiche</a>`:''}
+  </div>
+  ${sem?`<h4>Chez le client${sem.date?' · '+dateFr(sem.date)+(sem.heure?' '+esc(sem.heure):''):''}</h4>${chips(STATUTS,sem.statut,'statut')}`:''}
+  ${fiche?`<h4>Étape</h4>${chips(['À contacter','Contacté','RDV','Présenté','Out'],fiche.etape,'etape')}
+  <h4>Suivi</h4>${chips(['À appeler','A répondu','Relancé','Sans réponse','Refuse'],fiche.suivi,'suivi')}`:''}
+  <div class="actions"><button class="btn sec" data-act="fermer">Fermer</button></div>`;
+  if(!f.open)f.showModal();
+}
+async function actionMenu(b){
+  const a=b.dataset.act,v=b.dataset.v,{fiche,sem,pid}=MENU||{},f=$('#feuille');
+  if(a==='fermer'){f.close();return}
+  if(a==='rdv')return feuilleRdv(pid,sem?.id||null,fiche);
+  if(a==='note')return feuilleNoteCand(fiche,sem,pid);
+  try{
+    if(a==='etape'||a==='suivi'){
+      if(v===fiche[a])return;
+      await changer(a,fiche.id,{[a]:v,avant:fiche[a]??null},async()=>{await DB.maj('candidats',fiche.id,{[a]:v});fiche[a]=v});
+    }
+    if(a==='statut'){
+      if(v==='Placé'&&!confirm('« Placé » passera le poste en Pourvu. On continue ?'))return;
+      const n={...sem,statut:v},x=extras(pid);
+      await majSemaine({poste_id:+pid,cand:n},()=>{const i=x.candidats.findIndex(y=>y.id===n.id);x.candidats[i]=n},true);
+    }
+    menuCand({id:fiche?.id,pid,cid:sem?.id});afficher.garde=true;afficher();
+  }catch{}
+}
+function feuilleNoteCand(fiche,sem,pid){
+  const f=$('#feuille'),cible=fiche?'sa fiche':'la note du poste';
+  f.innerHTML=`<form method="dialog" id="fnc"><h3>Note · ${esc(fiche?nomC(fiche):sem.nom)}</h3>
+    <textarea id="nctexte" placeholder="Appel, retour, prochaine étape…" required></textarea>
+    <p class="petit">Rangée dans ${cible}.</p>
+    <div class="actions"><button class="btn" value="ok">Enregistrer</button><button class="btn sec" value="non" formnovalidate>Annuler</button></div></form>`;
+  $('#nctexte').focus();
+  $('#fnc').onsubmit=async e=>{if(e.submitter?.value!=='ok')return;e.preventDefault();const texte=$('#nctexte').value.trim();if(!texte)return;
+    if(fiche){const tmp=-Date.now(),d=local().slice(0,16).replace('T',' '),l={id:tmp,candidat_id:fiche.id,entreprise_id:null,type:'Note',date:d,texte,origine:'Téléphone'};
+      try{await changer('note',fiche.id,{tmp_id:tmp,candidat_id:fiche.id,entreprise_id:null,texte,date:d},()=>DB.ajout('activites',l));f.close()}catch{}}
+    else{const x=extras(pid),t=(x.note?x.note+'\n':'')+sem.nom+' : '+texte;await majSemaine({poste_id:+pid,note:t},()=>{x.note=t})}};
+}
+
+function feuilleNote(pid){
+  const x=extras(pid),f=$('#feuille');
+  f.innerHTML=`<form method="dialog" id="fnote"><h3>Note du poste <span class="petit">· ${esc(clientCourt(poste(pid)))}</span></h3>
+    <textarea id="pnote" placeholder="Où j'en suis sur ce poste">${esc(x.note||'')}</textarea>
+    <div class="actions"><button class="btn" value="ok">Enregistrer</button><button class="btn sec" value="non">Annuler</button></div></form>`;
+  f.showModal();
+  $('#fnote').onsubmit=e=>{if(e.submitter?.value!=='ok')return;e.preventDefault();const t=$('#pnote').value.trim();majSemaine({poste_id:+pid,note:t},()=>{x.note=t})};
+}
+document.addEventListener('click',e=>{
+  const k=e.target.closest('[data-cand]');if(k){menuCand({id:+k.dataset.cand});return}
+  const r=e.target.closest('[data-rdv]');if(r){const [pid,cid]=r.dataset.rdv.split('|');cid?menuCand({pid,cid}):feuilleRdv(pid,null);return}
+  const q=e.target.closest('[data-act]');if(q){actionMenu(q);return}
+  const n=e.target.closest('[data-pnote]');if(n)feuilleNote(n.dataset.pnote)});
+$('#feuille')?.addEventListener('click',e=>{if(e.target.id==='feuille')e.target.close()});
+
+// ---------- Trésorerie (lue depuis l'outil du Mac, statut modifiable) ----------
+const eur=n=>(+n||0).toLocaleString('fr-FR',{maximumFractionDigits:0})+' €';
+const ST_R=['À facturer','Facturé','Encaissé'];
+const statutR=r=>r.statut==='Encaissé'?'Encaissé':(r.statut==='Facturé'&&!(r.facture&&r.facture>auj()))?'Facturé':'À facturer';
+pages.treso=async()=>{
+  titre('Trésorerie');
+  const T=S.kv.treso;if(!T||!T.recettes)return'<p class="vide">Pas encore de trésorerie en ligne : elle arrivera au prochain passage du Mac.</p>';
+  const P=T.params||{},Y=new Date().getFullYear(),obj=+((P.objectifs||{})[Y])||0,taux=+P.taux||0;
+  const plY=T.recettes.filter(r=>(r.signature||'').startsWith(Y+'')).reduce((a,r)=>a+(+r.montant||0),0);
+  const attente=T.recettes.filter(r=>r.statut!=='Encaissé'),attT=attente.reduce((a,r)=>a+(+r.montant||0),0);
+  const encY=T.recettes.filter(r=>r.statut==='Encaissé'&&(r.encaisse||r.facture||'').startsWith(Y+'')).reduce((a,r)=>a+(+r.montant||0),0);
+  const ligne=r=>{const st=statutR(r);return `<div class="champ" style="align-items:flex-start"><span class="v"><b>${esc(r.client)}</b> · ${eur(r.montant)}<br><span class="petit">${esc(r.poste||'')}${r.candidat?' · '+esc(r.candidat):''}${r.facture?' · facture '+dateFr(r.facture):''}${st==='Encaissé'&&r.encaisse?' · encaissé le '+dateFr(r.encaisse):''}</span></span>
+    <select data-recette="${esc(r.id)}" aria-label="Statut ${esc(r.client)}" style="flex:none;width:118px">${ST_R.map(x=>`<option ${x===st?'selected':''}>${x}</option>`).join('')}</select></div>`};
+  const tri=(a,b)=>(a.facture||'9').localeCompare(b.facture||'9');
+  return `<div class="carte"><div class="chiffres" style="margin:0;gap:14px;flex-direction:column">
+      <div><b style="font-size:22px">${eur(plY)}</b> <span class="petit">placés en ${Y}${obj?` sur ${eur(obj)} (${Math.round(plY/obj*100)} %)`:''}</span></div>
+      <div><b style="font-size:22px">${eur(attT)}</b> <span class="petit">en attente de paiement</span></div>
+      <div><b style="font-size:18px">${eur(encY)}</b> <span class="petit">encaissés en ${Y} · environ ${eur(encY*(1-taux/100))} après ${taux} % de cotisations</span></div></div></div>
+    <h2>En attente · ${attente.length}</h2><div class="liste">${attente.sort(tri).map(ligne).join('')||'<p class="vide" style="padding:12px">Rien en attente.</p>'}</div>
+    <details><summary>Déjà encaissé</summary><div class="liste">${T.recettes.filter(r=>r.statut==='Encaissé').sort((a,b)=>String(b.encaisse||'').localeCompare(a.encaisse||'')).map(ligne).join('')}</div></details>
+    <p class="petit" style="margin-top:14px">Pour ajouter une recette ou une charge : sur le Mac, onglet Trésorerie.</p>`;
+};
+document.addEventListener('change',async e=>{
+  const t=e.target;if(!t.dataset.recette)return;
+  const T=S.kv.treso,r=T.recettes.find(x=>x.id===t.dataset.recette),avant=statutR(r),v=t.value;
+  const ch={recette_id:r.id,statut:v,avant};if(v==='Encaissé'&&!r.encaisse)ch.encaisse=auj();if(v==='Facturé'&&!r.facture)ch.facture=auj();
+  try{await changer('treso',null,ch,async()=>{Object.assign(r,ch);delete r.recette_id;delete r.avant;T.maj=new Date().toISOString();T.par='Lou (téléphone)';await DB.majKv('treso',JSON.stringify(T))});afficher.garde=true;afficher()}catch{t.value=avant}
+});
+
+function ligneCand(c){const p=poste(c.poste_id);return `<button class="ligne" data-cand="${c.id}"><span class="t"><span class="n">${esc(nomC(c))}</span><span class="s">${esc([c.titre,p?clientCourt(p):''].filter(Boolean).join(' · '))||'&nbsp;'}</span></span>${A_TRAITER.includes(c.suivi)?tag(c.suivi,'warn'):tag(c.etape,coulEtape(c.etape))}</button>`}
 function ligneTodo(t){const p=t.poste_id?poste(t.poste_id):null;return `<label class="todo ${t.fait?'fait':''}"><input type="checkbox" data-todo="${t.id}" ${t.fait?'checked':''}><span class="t">${esc(t.texte)}${t.echeance||p?`<span class="s"><br>${[t.echeance?dateFr(t.echeance):'',p?clientCourt(p):''].filter(Boolean).join(' · ')}</span>`:''}</span></label>`}
 function blocNotes(notes){notes=[...notes].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||b.id-a.id);
   if(!notes.length)return'<p class="vide">Pas de note en ligne.</p>';
@@ -215,7 +359,7 @@ document.addEventListener('change',async e=>{
   }
 });
 document.addEventListener('submit',async e=>{
-  const f=e.target;if(f.id==='porte')return;
+  const f=e.target;if(!['ajnote','ajtodo'].includes(f.id))return;
   e.preventDefault();const bouton=f.querySelector('button');bouton.disabled=true;
   try{
     if(f.id==='ajnote'){
