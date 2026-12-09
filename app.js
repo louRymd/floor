@@ -371,6 +371,10 @@ pages.sourcing=async(pid)=>{
     <div class="boutons-pile"><button class="rond-b non" data-pile="ecarter" aria-label="Écarter">✕</button><button class="rond-b petit-b" data-pile="annuler" aria-label="Annuler le dernier">↺</button><button class="rond-b petit-b" data-pile="tard" aria-label="Plus tard">Plus<br>tard</button><button class="rond-b petit-b" data-pile="vivier" aria-label="Ranger au vivier">Vivier</button><button class="rond-b oui" data-pile="contacter" aria-label="À contacter">✓</button></div>
     <p class="petit" id="pilecompte" style="text-align:center"></p>`;
 };
+function grilleHtml(c){const g=c.grille;if(!g||!g.lignes)return '';
+  const mk=o=>o===1?'<i class="gk ok">✓</i>':o===0?'<i class="gk ko">✕</i>':'<i class="gk q">?</i>';
+  return `<div class="grille">${g.score?`<b class="cs-t">Critères du poste <span class="score">${esc(g.score)}</span></b>`:''}
+    ${g.lignes.map((l,i)=>`<div class="gl${i===3?' sep':''}">${mk(l.ok)}<span class="gc">${esc(l.c)}</span><span class="gv">${esc(l.v||'')}</span></div>`).join('')}</div>`}
 function carteSrc(c,dessous){
   const [v,cl]=VERDICT[c.verdict]||['',''];
   return `<article class="carte-src${dessous?' dessous':''}" data-id="${c.id}">
@@ -380,6 +384,7 @@ function carteSrc(c,dessous){
     <p class="cs-poste">${esc([c.titre,c.entreprise].filter(Boolean).join(' · '))||'&nbsp;'}</p>
     ${c.ville?`<p class="cs-ville">${esc(c.ville)}</p>`:''}
     <div class="chiffres">${c.annees_exp?tag(c.annees_exp+' an'+(+c.annees_exp>1?'s':'')+' d\'exp.','gris'):''}${c.source?tag(c.source,'gris'):''}</div>
+    ${grilleHtml(c)}
     <div class="cs-avis">${c.parcours?`<b class="cs-t">Parcours</b>${esc(c.parcours)}`:''}${c.note?`<b class="cs-t">Avis du sourcing</b>${esc(c.note)}`:''}${!c.parcours&&!c.note?'<span class="petit">Rien de lu sur son parcours.</span>':''}
       ${(c.parcours||'').length+(c.note||'').length<220?'<p class="cs-maigre">Parcours peu détaillé : regarde son LinkedIn avant de choisir.</p>':''}</div>
     ${c.linkedin?`<a class="cs-lien ${(c.parcours||'').length+(c.note||'').length<220?'fort':''}" href="${esc(c.linkedin)}" target="_blank" rel="noopener">Voir son LinkedIn ›</a>`:''}
