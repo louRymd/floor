@@ -88,3 +88,16 @@ button.ligne{font:inherit}
 .puces button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 12px;font-size:14px;cursor:pointer}
 .puces button.on{background:var(--accent);border-color:var(--accent);color:#fff}
 #feuille{max-height:88vh;overflow:auto}
+#loupe{color:var(--band-ink);font-size:24px;line-height:1;padding:0 2px 2px 8px}
+.src{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px}
+.src .n{font-weight:600}.src .s{font-size:13px;color:var(--muted)}
+.src .avis{font-size:14px;margin:6px 0 0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.src .avis.ouvert{-webkit-line-clamp:unset}
+.src .gestes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.src .gestes button{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 2px;font-size:13px;cursor:pointer;color:var(--ink)}
+.src .gestes .oui{background:var(--ok-soft);color:var(--ok);border-color:transparent;font-weight:600}
+.src .gestes .non{background:var(--bad-soft);color:var(--bad);border-color:transparent}
+.onglets{display:flex;gap:6px;overflow-x:auto;margin:0 0 12px}
+.onglets button{border:0;background:none;padding:8px 10px;font-size:15px;color:var(--muted);border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap}
+.onglets button.on{color:var(--ink);border-color:var(--ink);font-weight:600}
+.offre select,.ligne select{border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--bg);font-size:13px;max-width:140px}

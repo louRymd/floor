@@ -34,10 +34,10 @@ const DB=window.FAUX_DB||{
 
 let S={postes:[],candidats:[],entreprises:[],contacts:[],todos:[],kv:{},attente:[]};
 async function charger(){
-  const [postes,candidats,entreprises,contacts,todos,kv,attente]=await Promise.all([
+  const [postes,candidats,entreprises,contacts,todos,kv,attente,offres,sequences]=await Promise.all([
     DB.tout('postes'),DB.tout('candidats','maj'),DB.tout('entreprises'),DB.tout('contacts'),DB.tout('todos'),DB.tout('kv'),
-    DB.tout('changements','id').catch(()=>[])]);
-  S={postes,candidats,entreprises,contacts,todos,attente:attente.filter(c=>!c.applique),kv:{}};
+    DB.tout('changements','id').catch(()=>[]),DB.tout('offres').catch(()=>[]),DB.tout('sequences').catch(()=>[])]);
+  S={postes,candidats,entreprises,contacts,todos,offres,sequences,attente:attente.filter(c=>!c.applique),kv:{}};
   for(const k of kv){try{S.kv[k.cle]=JSON.parse(k.valeur)}catch{S.kv[k.cle]={}}}
   const der=[...postes,...candidats].map(x=>x.synchro).filter(Boolean).sort().pop();
   $('#etat').textContent=der?'à jour '+new Date(der).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
@@ -92,7 +92,7 @@ const pages={
     titre('Postes');
     const ps=postesOuverts().filter(p=>!p.masque),ex=S.kv.suivi?.extras||{};
     const autres=postesOuverts().filter(p=>p.masque);
-    const carte=p=>{const cs=S.candidats.filter(c=>c.poste_id==p.id),n=e=>cs.filter(c=>c.etape===e).length;
+    const carte=p=>{const cs=S.candidats.filter(c=>c.poste_id==p.id&&c.base!=='tri'),n=e=>cs.filter(c=>c.etape===e).length;
       const chez=(ex[p.id]?.candidats||[]).filter(c=>!['Arrêté'].includes(c.statut)).length;
       return `<a class="carte" style="display:block;color:inherit" href="#poste/${p.id}"><div style="display:flex;gap:8px;align-items:center"><b style="flex:1">${esc(titreP(p))}</b>${p.statut==='En pause'?tag('En pause','gris'):''}</div>
       <div class="petit">${esc(clientCourt(p))}${lieuP(p)?' · '+esc(lieuP(p)):''}</div>
@@ -104,20 +104,21 @@ const pages={
   async poste(id){
     const p=poste(id);if(!p)return'<p class="vide">Poste introuvable.</p>';
     titre(titreP(p),true);
-    const cs=S.candidats.filter(c=>c.poste_id==p.id),ex=(S.kv.suivi?.extras||{})[p.id]||{};
+    const cs=S.candidats.filter(c=>c.poste_id==p.id&&c.base!=='tri'),ex=(S.kv.suivi?.extras||{})[p.id]||{},atr=S.candidats.filter(c=>c.poste_id==p.id&&c.base==='tri'&&!c.en_attente).length;
     const groupes=['Présenté','RDV','Contacté','À contacter','À voir','Recruté','Out'].map(e=>[e,cs.filter(c=>c.etape===e)]).filter(([,l])=>l.length);
     return `<div class="carte"><b>${esc(p.titre)}</b><div class="petit">${esc(p.client)}</div>
       <div class="chiffres">${tag(p.statut,OUVERTS.includes(p.statut)?'':'gris')}${p.salaire?tag(p.salaire,'gris'):''}${p.lieu?tag(p.lieu,'gris'):''}${p.ouvert_le?tag('ouvert le '+dateFr(p.ouvert_le),'gris'):''}</div>
       ${ex.note?`<p class="texte" style="margin:8px 0 0">« ${esc(ex.note)} »</p>`:''}</div>
       ${OUVERTS.includes(p.statut)?`<h2>Chez le client</h2><div class="liste">${(ex.candidats||[]).map(c=>`<button class="ligne" data-rdv="${p.id}|${esc(c.id)}"><span class="t"><span class="n">${esc(c.nom)}</span><span class="s">${c.date?dateFr(c.date):''}${c.heure?' · '+esc(c.heure):''}${c.etape?' · '+esc(c.etape):''}</span></span>${tag(c.statut,coulStatut(c.statut))}</button>`).join('')}<button class="ligne" data-rdv="${p.id}|"><span class="t"><span class="n" style="color:var(--accent)">+ Ajouter un candidat chez le client</span></span></button></div>
       <div class="actions"><button class="btn sec" data-pnote="${p.id}">${ex.note?'Modifier':'Écrire'} la note du poste</button></div>`:''}
+      ${atr?`<a class="carte" style="display:block" href="#sourcing/${p.id}">✚ ${atr} profil(s) à trier dans le Sourcing ›</a>`:''}
       ${groupes.map(([e,l])=>`<h2>${esc(e)} · ${l.length}</h2><div class="liste">${l.map(ligneCand).join('')}</div>`).join('')||'<p class="vide">Aucun candidat en cours en ligne pour ce poste.</p>'}
       ${p.brief?`<details><summary>Brief du poste</summary><div class="carte texte">${esc(p.brief)}</div></details>`:''}`;
   },
   async candidats(){
     titre('Candidats');
     const f=pages.candidats.f||'tous',q=(pages.candidats.q||'');
-    const filtres=[['tous','Tous'],['traiter','À traiter'],['RDV','RDV'],['Présenté','Présentés'],['Contacté','Contactés']];
+    const filtres=[['tous','Tous'],['traiter','À traiter'],['RDV','RDV'],['Présenté','Présentés'],['Contacté','Contactés'],['sourcing','Sourcing']];
     return `<input class="recherche" id="rech" type="search" placeholder="Chercher un nom, une entreprise…" value="${esc(q)}" aria-label="Chercher">
     <div class="filtres">${filtres.map(([k,l])=>`<button data-f="${k}" class="${f===k?'on':''}">${l}</button>`).join('')}</div>
     <div class="liste" id="lcand"></div><p class="petit" id="ncand"></p>`;
@@ -148,11 +149,11 @@ const pages={
     <form id="ajnote" data-cand="${c.id}"><textarea id="ntexte" placeholder="Appel, retour, prochaine étape…" required></textarea><div class="actions"><button class="btn">Enregistrer la note</button></div></form>
     <h2>Historique</h2>${blocNotes(notes)}`;
   },
-  async clients(){
-    titre('Clients');
+  async clients(dedans){
+    if(!dedans){location.replace('#commercial/clients');return''}
     const ordre=['Lead chaud','RDV programmé','Offre envoyée','Signé'];
     return ordre.map(e=>[e,S.entreprises.filter(x=>x.etape===e)]).filter(([,l])=>l.length).map(([e,l])=>`<h2>${esc(e)} · ${l.length}</h2><div class="liste">${l.sort((a,b)=>String(a.nom).localeCompare(b.nom)).map(x=>`<a class="ligne" href="#e/${x.id}"><span class="t"><span class="n">${esc(x.nom)}</span><span class="s">${esc([x.ville,x.relance?'relance '+dateFr(x.relance):''].filter(Boolean).join(' · '))||'&nbsp;'}</span></span><span class="fl">›</span></a>`).join('')}</div>`).join('')
-      +(S.entreprises.some(x=>!ordre.includes(x.etape))?`<h2>Autres</h2><div class="liste">${S.entreprises.filter(x=>!ordre.includes(x.etape)).map(x=>`<a class="ligne" href="#e/${x.id}"><span class="t"><span class="n">${esc(x.nom)}</span></span>${tag(x.etape,'gris')}</a>`).join('')}</div>`:'');
+      ;
   },
   async e(id){
     const x=S.entreprises.find(y=>y.id==id);if(!x)return'<p class="vide">Entreprise absente de la copie en ligne.</p>';
@@ -162,7 +163,7 @@ const pages={
     <div class="liste">
       <div class="champ"><label for="eetape">Étape</label><select id="eetape" data-ent="${x.id}">${ETAPES_E.concat(ETAPES_E.includes(x.etape)?[]:[x.etape]).map(e=>`<option ${e===x.etape?'selected':''}>${esc(e)}</option>`).join('')}</select></div>
       ${x.ville?`<div class="champ"><label>Ville</label><span class="v">${esc(x.ville)}</span></div>`:''}
-      ${x.relance?`<div class="champ"><label>Relance</label><span class="v">${dateFr(x.relance)}</span></div>`:''}
+      ${x.origine_wom?'':`<div class="champ"><label for="erelance">Relance</label><input id="erelance" type="date" data-ent="${x.id}" value="${esc(x.relance||'')}"></div>`}
     </div>
     ${x.info?`<details open><summary>Infos</summary><div class="carte texte">${esc(x.info)}</div></details>`:''}
     <h2>Contacts</h2>${cts.length?`<div class="liste">${cts.map(k=>{const t=(k.telephone||'').replace(/[^\d+]/g,'');return `<div class="ligne"><span class="t"><span class="n">${esc(k.nom)}</span><span class="s">${esc(k.role||'')}</span></span>${t?`<a class="tag" href="tel:${esc(t)}">Appeler</a>`:''}${k.email?`<a class="tag" href="mailto:${esc(k.email)}">E-mail</a>`:''}</div>`}).join('')}</div>`:'<p class="vide">Aucun contact en ligne.</p>'}
@@ -283,6 +284,71 @@ document.addEventListener('click',e=>{
   const n=e.target.closest('[data-pnote]');if(n)feuilleNote(n.dataset.pnote)});
 $('#feuille')?.addEventListener('click',e=>{if(e.target.id==='feuille')e.target.close()});
 
+// ---------- Sourcing : trier les profils remontés en un geste ----------
+const VERD={ok:'✅',mid:'🟠',bof:'❌'};
+pages.sourcing=async(pid)=>{
+  titre('Sourcing');
+  const vus=S.candidats.filter(c=>c.base==='tri'&&!c.en_attente&&OUVERTS.includes(poste(c.poste_id)?.statut));
+  const att=S.candidats.filter(c=>c.base==='tri'&&c.en_attente).length;
+  const ids=[...new Set(vus.map(c=>c.poste_id))].sort((a,b)=>vus.filter(c=>c.poste_id==b).length-vus.filter(c=>c.poste_id==a).length);
+  const choix=pid?+pid:null,l=vus.filter(c=>!choix||c.poste_id==choix).sort((a,b)=>(a.rang??1e9)-(b.rang??1e9)||String(b.cree||'').localeCompare(a.cree||''));
+  return `<div class="filtres"><button class="${!choix?'on':''}" data-go="#sourcing">Tous ${vus.length}</button>${ids.map(i=>`<button class="${choix===i?'on':''}" data-go="#sourcing/${i}">${esc(clientCourt(poste(i)))} · ${esc(titreP(poste(i)))} ${vus.filter(c=>c.poste_id==i).length}</button>`).join('')}</div>
+    ${l.map(c=>`<div class="src" id="src${c.id}"><div class="n">${VERD[c.verdict]||''} ${esc(nomC(c))}</div>
+      <div class="s">${esc([c.titre,c.entreprise].filter(Boolean).join(' · '))}${c.ville?' · '+esc(c.ville):''}</div>
+      ${!choix?`<div class="s">${esc(titreP(poste(c.poste_id)))} · ${esc(clientCourt(poste(c.poste_id)))}</div>`:''}
+      ${c.note?`<p class="avis" data-ouvre>${esc(c.note)}</p>`:''}
+      ${c.linkedin?`<p class="s" style="margin:6px 0 0"><a href="${esc(c.linkedin)}" target="_blank" rel="noopener">Voir le LinkedIn ›</a></p>`:''}
+      <div class="gestes"><button class="oui" data-src="${c.id}|process">✅ Pipeline</button><button data-src="${c.id}|vivier">📁 Vivier</button><button data-src="${c.id}|attente">⏸ Attente</button><button class="non" data-src="${c.id}|ecarter">✕ Écarter</button></div></div>`).join('')
+      ||'<p class="vide">Tout est trié. Le prochain lot arrive après le sourcing de la nuit.</p>'}
+    ${att?`<p class="petit">${att} profil(s) en attente : ils restent sur le Mac (onglet Sourcing).</p>`:''}`;
+};
+const GESTES={process:[{base:'process',etape:'Contacté',dernier_contact:null,en_attente:0},'ajouté au pipeline'],vivier:[{base:'vivier',en_attente:0},'rangé au vivier'],
+  attente:[{en_attente:1},'mis en attente'],ecarter:[{base:'ecarte',en_attente:0},'écarté']};
+async function gesteSourcing(b){
+  const [id,a]=b.dataset.src.split('|'),c=S.candidats.find(x=>x.id==id),[vals0,mot]=GESTES[a],vals={...vals0};
+  if(a==='process')vals.dernier_contact=auj();
+  const carte=$('#src'+id);carte.style.opacity=.4;
+  try{await changer('cand_maj',c.id,{vals,texte:`Sourcing sur le téléphone : ${mot}`},async()=>{await DB.maj('candidats',c.id,vals);Object.assign(c,vals)});
+    carte.remove();toast(nomC(c)+' '+mot)}catch{carte.style.opacity=1}
+}
+
+// ---------- Commercial : clients, relances, offres repérées, campagnes ----------
+const ST_OFFRE=['Brouillons prêts','Envoyé','En cours','Réponse positive','Réponse négative','Réponse','Pas d\'email','Poste pourvu','Écarté par Lou'];
+pages.commercial=async(onglet)=>{
+  titre('Commercial');onglet=onglet||pages.commercial.o||'clients';pages.commercial.o=onglet;
+  const a=auj(),rel=S.entreprises.filter(e=>e.relance&&!e.origine_wom).sort((x,y)=>x.relance.localeCompare(y.relance));
+  const nbRel=rel.filter(e=>e.relance<=a).length,rep=S.sequences.filter(x=>x.statut==='repondu');
+  const tabs=[['clients','Clients'],['relances','Relances'+(nbRel?` (${nbRel})`:'')],['offres','Offres'],['campagnes','Campagnes'+(rep.length?` (${rep.length})`:'')]];
+  let corps='';
+  if(onglet==='clients')corps=await pages.clients(true);
+  if(onglet==='relances')corps=rel.length?`<div class="liste">${rel.map(e=>`<a class="ligne" href="#e/${e.id}"><span class="t"><span class="n">${esc(e.nom)}</span><span class="s">${esc(e.etape||'')}</span></span>${tag(e.relance<a?'en retard · '+dateFr(e.relance):e.relance===a?'aujourd\'hui':dateFr(e.relance),e.relance<=a?'bad':'gris')}</a>`).join('')}</div>
+    <p class="petit">Les relances des entreprises venues du CRM WOM restent sur le Mac.</p>`:'<p class="vide">Aucune relance prévue dans les 14 jours.</p>';
+  if(onglet==='offres'){const f=pages.commercial.fo||'Brouillons prêts',os=S.offres.filter(o=>f==='toutes'||o.statut===f).sort((x,y)=>String(y.cree).localeCompare(x.cree));
+    const sts=[...new Set(S.offres.map(o=>o.statut).filter(Boolean))];
+    corps=`<div class="filtres">${['toutes',...sts].map(x=>`<button class="${x===f?'on':''}" data-fo="${esc(x)}">${esc(x==='toutes'?'Toutes':x)} ${x==='toutes'?S.offres.length:S.offres.filter(o=>o.statut===x).length}</button>`).join('')}</div>
+    <div class="liste">${os.slice(0,150).map(o=>`<div class="champ offre" style="align-items:flex-start"><span class="v"><b>${esc(o.entreprise)}</b>${o.note?` <span class="tag gris">${esc(o.note)}/10</span>`:''}<br>${esc(o.poste||'')}<br><span class="petit">${esc(o.lieu||'')}${o.cree?' · repérée le '+dateFr(o.cree.slice(0,10)):''}</span>
+      ${o.contact_rh?`<details><summary class="petit">Contacts</summary><div class="petit texte">${esc(o.contact_rh)}${o.contact_ops?'\n'+esc(o.contact_ops):''}</div></details>`:''}
+      ${o.lien?`<a class="petit" href="${esc(o.lien)}" target="_blank" rel="noopener">Voir l'annonce ›</a>`:''}${o.entreprise_id&&S.entreprises.some(e=>e.id===o.entreprise_id)?` · <a class="petit" href="#e/${o.entreprise_id}">Fiche entreprise ›</a>`:''}</span>
+      <select data-offre="${o.id}" aria-label="Statut de l'offre">${ST_OFFRE.concat(ST_OFFRE.includes(o.statut)?[]:[o.statut]).map(x=>`<option ${x===o.statut?'selected':''}>${esc(x)}</option>`).join('')}</select></div>`).join('')||'<p class="vide" style="padding:12px">Rien ici.</p>'}</div>`}
+  if(onglet==='campagnes'){const ordre={repondu:0,en_cours:1,brouillon:2},lib={repondu:'a répondu',en_cours:'en cours',brouillon:'brouillon'};
+    const l=[...S.sequences].sort((x,y)=>(ordre[x.statut]-ordre[y.statut])||String(y.reponse_le||y.envoye_le||'').localeCompare(x.reponse_le||x.envoye_le||''));
+    corps=`<div class="liste">${l.slice(0,200).map(x=>`<a class="ligne" ${x.entreprise_id&&S.entreprises.some(e=>e.id===x.entreprise_id)?`href="#e/${x.entreprise_id}"`:''}><span class="t"><span class="n">${esc(x.entreprise||'')}</span><span class="s">${esc([x.contact,x.poste].filter(Boolean).join(' · '))}${x.envoye_le?' · envoyé le '+dateFr(x.envoye_le):''}${x.reponse?' · '+esc(x.reponse):''}</span></span>${tag(lib[x.statut]||x.statut,x.statut==='repondu'?(x.reponse==='negative'?'bad':'ok'):x.statut==='brouillon'?'gris':'')}</a>`).join('')}</div>`}
+  return `<div class="onglets">${tabs.map(([k,l])=>`<button class="${k===onglet?'on':''}" data-go="#commercial/${k}">${l}</button>`).join('')}</div>${corps}`;
+};
+document.addEventListener('click',e=>{
+  const g=e.target.closest('[data-go]');if(g){location.hash=g.dataset.go;return}
+  const s=e.target.closest('[data-src]');if(s){gesteSourcing(s);return}
+  const fo=e.target.closest('[data-fo]');if(fo){pages.commercial.fo=fo.dataset.fo;afficher.garde=true;afficher();return}
+  const av=e.target.closest('[data-ouvre]');if(av)av.classList.toggle('ouvert');
+});
+document.addEventListener('change',async e=>{
+  const t=e.target;
+  if(t.dataset.offre){const o=S.offres.find(x=>x.id==t.dataset.offre),avant=o.statut,v=t.value;
+    try{await changer('offre_maj',o.id,{vals:{statut:v},avant},async()=>{await DB.maj('offres',o.id,{statut:v});o.statut=v})}catch{t.value=avant}}
+  if(t.id==='erelance'){const id=+t.dataset.ent,x=S.entreprises.find(y=>y.id===id),avant=x.relance,v=t.value||null;
+    try{await changer('entreprise_maj',id,{vals:{relance:v},avant},async()=>{await DB.maj('entreprises',id,{relance:v});x.relance=v})}catch{t.value=avant||''}}
+});
+
 // ---------- Trésorerie (lue depuis l'outil du Mac, statut modifiable) ----------
 const eur=n=>(+n||0).toLocaleString('fr-FR',{maximumFractionDigits:0})+' €';
 const ST_R=['À facturer','Facturé','Encaissé'];
@@ -323,7 +389,7 @@ function titre(t,retour){$('#titre').textContent=t;$('#retour').hidden=!retour}
 function remplirListeCand(){
   const f=pages.candidats.f||'tous',q=(pages.candidats.q||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
   const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
-  let l=S.candidats.filter(c=>f==='tous'||(f==='traiter'?A_TRAITER.includes(c.suivi):c.etape===f));
+  let l=S.candidats.filter(c=>f==='sourcing'?c.base==='tri':c.base!=='tri'&&(f==='tous'||(f==='traiter'?A_TRAITER.includes(c.suivi):c.etape===f)));
   if(q)l=l.filter(c=>norm([c.prenom,c.nom,c.titre,c.entreprise,c.ville,poste(c.poste_id)?.client].join(' ')).includes(q));
   $('#lcand').innerHTML=l.slice(0,200).map(ligneCand).join('')||'<p class="vide" style="padding:12px">Personne.</p>';
   $('#ncand').textContent=l.length+' candidat(s)'+(l.length>200?' · 200 affichés, affine la recherche':'');
@@ -333,7 +399,7 @@ function remplirListeCand(){
 async function afficher(){
   const h=(location.hash||'#aujourdhui').slice(1),[nom,id]=h.split('/');
   const f=pages[nom]?nom:'aujourdhui';
-  document.querySelectorAll('#bas a').forEach(a=>a.classList.toggle('on',a.dataset.p===({poste:'postes',c:'candidats',e:'clients'}[f]||f)));
+  document.querySelectorAll('#bas a').forEach(a=>a.classList.toggle('on',a.dataset.p===({poste:'postes',c:'',candidats:'',e:'commercial',clients:'commercial'}[f]??f)));
   try{$('#vue').innerHTML=await pages[f](id)}catch(e){console.error(e);$('#vue').innerHTML='<p class="vide">Impossible de charger. Vérifie le réseau.</p>'}
   if(f==='candidats')remplirListeCand();
   if(!afficher.garde)window.scrollTo(0,0);afficher.garde=false;
