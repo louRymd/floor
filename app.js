@@ -314,32 +314,75 @@ document.addEventListener('click',e=>{
 $('#feuille')?.addEventListener('click',e=>{if(e.target.id==='feuille')e.target.close()});
 
 // ---------- Sourcing : trier les profils remontés en un geste ----------
-const VERD={ok:'✅',mid:'🟠',bof:'❌'};
+// ---------- Sourcing façon Tinder : une pile de profils par poste ----------
+const VERDICT={ok:['Excellent','ok'],mid:['Transférable','warn'],bof:['Bof','gris']};
+const aTrier=()=>S.candidats.filter(c=>c.base==='tri'&&!c.en_attente&&OUVERTS.includes(poste(c.poste_id)?.statut));
+const ordreTri=(a,b)=>(a.rang??1e9)-(b.rang??1e9)||String(b.cree||'').localeCompare(a.cree||'');
+let PILE={pid:null,fait:[]};
 pages.sourcing=async(pid)=>{
-  titre('Sourcing');
-  const vus=S.candidats.filter(c=>c.base==='tri'&&!c.en_attente&&OUVERTS.includes(poste(c.poste_id)?.statut));
-  const att=S.candidats.filter(c=>c.base==='tri'&&c.en_attente).length;
-  const ids=[...new Set(vus.map(c=>c.poste_id))].sort((a,b)=>vus.filter(c=>c.poste_id==b).length-vus.filter(c=>c.poste_id==a).length);
-  const choix=pid?+pid:null,l=vus.filter(c=>!choix||c.poste_id==choix).sort((a,b)=>(a.rang??1e9)-(b.rang??1e9)||String(b.cree||'').localeCompare(a.cree||''));
-  return `<div class="filtres"><button class="${!choix?'on':''}" data-go="#sourcing">Tous ${vus.length}</button>${ids.map(i=>`<button class="${choix===i?'on':''}" data-go="#sourcing/${i}">${esc(clientCourt(poste(i)))} · ${esc(titreP(poste(i)))} ${vus.filter(c=>c.poste_id==i).length}</button>`).join('')}</div>
-    ${l.map(c=>`<div class="src" id="src${c.id}"><div class="n">${VERD[c.verdict]||''} ${esc(nomC(c))}</div>
-      <div class="s">${esc([c.titre,c.entreprise].filter(Boolean).join(' · '))}${c.ville?' · '+esc(c.ville):''}</div>
-      ${!choix?`<div class="s">${esc(titreP(poste(c.poste_id)))} · ${esc(clientCourt(poste(c.poste_id)))}</div>`:''}
-      ${c.note?`<p class="avis" data-ouvre>${esc(c.note)}</p>`:''}
-      ${c.linkedin?`<p class="s" style="margin:6px 0 0"><a href="${esc(c.linkedin)}" target="_blank" rel="noopener">Voir le LinkedIn ›</a></p>`:''}
-      <div class="gestes"><button class="oui" data-src="${c.id}|process">Pipeline</button><button data-src="${c.id}|vivier">Vivier</button><button data-src="${c.id}|attente">Attente</button><button class="non" data-src="${c.id}|ecarter">Écarter</button></div></div>`).join('')
-      ||'<p class="vide">Tout est trié. Le prochain lot arrive après le sourcing de la nuit.</p>'}
-    ${att?`<p class="petit">${att} profil(s) en attente : ils restent sur le Mac (onglet Sourcing).</p>`:''}`;
+  const vus=aTrier(),ids=[...new Set(vus.map(c=>c.poste_id))].sort((a,b)=>vus.filter(c=>c.poste_id==b).length-vus.filter(c=>c.poste_id==a).length);
+  if(!pid){
+    titre('Sourcing');
+    return `<h1 class="bonjour" style="font-size:30px">${vus.length?vus.length+' profil'+(vus.length>1?'s':'')+' à trier':'Tout est trié'}</h1>
+    ${ids.map(i=>{const p=poste(i),n=vus.filter(c=>c.poste_id==i);return `<a class="ligne" href="#sourcing/${i}"><span class="av" style="background:var(--accent);color:#fff">${n.length}</span><span class="t"><span class="n">${esc(titreP(p))}</span><span class="s">${esc(clientCourt(p))} · ${n.filter(c=>c.verdict==='ok').length} excellent(s)</span></span><span class="fl">›</span></a>`}).join('')
+      ||'<p class="vide">Le prochain lot arrive après le sourcing de la nuit.</p>'}
+    <p class="petit" style="margin-top:14px">Dans chaque poste : glisse à droite pour que le profil soit contacté, à gauche pour l'écarter.</p>`;
+  }
+  const p=poste(pid);titre(p?titreP(p):'Sourcing',true);
+  if(PILE.pid!==+pid)PILE={pid:+pid,fait:[]};
+  return `<div class="pile" id="pile"></div>
+    <div class="boutons-pile"><button class="rond-b non" data-pile="ecarter" aria-label="Écarter">✕</button><button class="rond-b petit-b" data-pile="annuler" aria-label="Annuler le dernier">↺</button><button class="rond-b petit-b" data-pile="vivier" aria-label="Ranger au vivier">Vivier</button><button class="rond-b oui" data-pile="contacter" aria-label="À contacter">✓</button></div>
+    <p class="petit" id="pilecompte" style="text-align:center"></p>`;
 };
-const GESTES={process:[{base:'process',etape:'Contacté',dernier_contact:null,en_attente:0},'ajouté au pipeline'],vivier:[{base:'vivier',en_attente:0},'rangé au vivier'],
-  attente:[{en_attente:1},'mis en attente'],ecarter:[{base:'ecarte',en_attente:0},'écarté']};
-async function gesteSourcing(b){
-  const [id,a]=b.dataset.src.split('|'),c=S.candidats.find(x=>x.id==id),[vals0,mot]=GESTES[a],vals={...vals0};
-  if(a==='process')vals.dernier_contact=auj();
-  const carte=$('#src'+id);carte.style.opacity=.4;
-  try{await changer('cand_maj',c.id,{vals,texte:`Sourcing sur le téléphone : ${mot}`},async()=>{await DB.maj('candidats',c.id,vals);Object.assign(c,vals)});
-    carte.remove();toast(nomC(c)+' '+mot)}catch{carte.style.opacity=1}
+function carteSrc(c,dessous){
+  const [v,cl]=VERDICT[c.verdict]||['',''];
+  return `<article class="carte-src${dessous?' dessous':''}" data-id="${c.id}">
+    <span class="tampon oui-t">CONTACTER</span><span class="tampon non-t">NON</span>
+    <div class="cs-haut"><span class="rond">${esc(initiales(nomC(c)))}</span>${v?`<span class="tag ${cl}">${v}</span>`:''}</div>
+    <h3>${esc(nomC(c))}</h3>
+    <p class="cs-poste">${esc([c.titre,c.entreprise].filter(Boolean).join(' · '))||'&nbsp;'}</p>
+    ${c.ville?`<p class="cs-ville">${esc(c.ville)}</p>`:''}
+    <div class="cs-avis">${c.note?esc(c.note):'<span class="petit">Pas d\'avis noté par le sourcing.</span>'}</div>
+    ${c.linkedin?`<a class="cs-lien" href="${esc(c.linkedin)}" target="_blank" rel="noopener">Voir son LinkedIn ›</a>`:''}
+  </article>`;
 }
+function dessinerPile(){
+  const el=$('#pile');if(!el)return;
+  const l=aTrier().filter(c=>c.poste_id==PILE.pid).sort(ordreTri);
+  $('#pilecompte').textContent=l.length?`${l.length} profil${l.length>1?'s':''} à trier`:'';
+  el.innerHTML=l.length?l.slice(0,2).reverse().map((c,i,arr)=>carteSrc(c,arr.length===2&&i===0)).join(''):`<div class="pile-vide"><b>Tout est trié pour ce poste</b><span class="petit">Le prochain lot arrive après le sourcing de la nuit.</span><a class="btn sec" href="#sourcing">Autres postes</a></div>`;
+  document.querySelectorAll('.boutons-pile [data-pile]:not([data-pile=annuler])').forEach(b=>b.disabled=!l.length);
+  const ann=document.querySelector('[data-pile=annuler]');if(ann)ann.disabled=!PILE.fait.length;
+  const haut=el.querySelector('.carte-src:not(.dessous)');if(haut)glisserCarte(haut);
+}
+function glisserCarte(k){
+  let x0=0,y0=0,dx=0,actif=false,vertical=false;
+  k.addEventListener('pointerdown',e=>{if(e.target.closest('a'))return;actif=true;vertical=false;x0=e.clientX;y0=e.clientY;dx=0;k.style.transition='none';k.setPointerCapture(e.pointerId)});
+  k.addEventListener('pointermove',e=>{if(!actif)return;dx=e.clientX-x0;const dy=e.clientY-y0;
+    if(!vertical&&Math.abs(dy)>Math.abs(dx)+6&&Math.abs(dx)<12){vertical=true}
+    if(vertical)return;
+    k.style.transform=`translateX(${dx}px) rotate(${dx/18}deg)`;
+    k.querySelector('.oui-t').style.opacity=Math.max(0,Math.min(1,dx/90));k.querySelector('.non-t').style.opacity=Math.max(0,Math.min(1,-dx/90))});
+  const fin=()=>{if(!actif)return;actif=false;if(vertical||Math.abs(dx)<100){k.style.transition='transform .25s';k.style.transform='';k.querySelectorAll('.tampon').forEach(t=>t.style.opacity=0);return}
+    decider(dx>0?'contacter':'ecarter',k)};
+  k.addEventListener('pointerup',fin);k.addEventListener('pointercancel',fin);
+}
+const DECISIONS={contacter:[{base:'process',etape:'À contacter',en_attente:0},'à contacter'],ecarter:[{base:'ecarte',en_attente:0},'écarté'],vivier:[{base:'vivier',en_attente:0},'rangé au vivier']};
+async function decider(a,k){
+  k=k||document.querySelector('.carte-src:not(.dessous)');if(!k)return;
+  const c=S.candidats.find(x=>x.id==k.dataset.id),[vals,mot]=DECISIONS[a],avant={base:c.base,etape:c.etape??null,en_attente:c.en_attente||0};
+  const sens=a==='contacter'?1:a==='ecarter'?-1:0;
+  k.style.transition='transform .3s,opacity .3s';k.style.transform=sens?`translateX(${sens*130}%) rotate(${sens*18}deg)`:'translateY(-30%) scale(.9)';k.style.opacity=0;
+  try{await changer('cand_maj',c.id,{vals,texte:`Sourcing sur le téléphone : ${mot}`},async()=>{await DB.maj('candidats',c.id,vals);Object.assign(c,vals)});
+    PILE.fait.push({id:c.id,avant,mot});setTimeout(dessinerPile,250);
+    if(a==='contacter')toast(nomC(c)+' : à contacter')}
+  catch{k.style.transform='';k.style.opacity=1}
+}
+async function annulerPile(){
+  const d=PILE.fait.pop();if(!d)return;const c=S.candidats.find(x=>x.id===d.id),vals={base:'tri',etape:d.avant.etape,en_attente:0};
+  try{await changer('cand_maj',c.id,{vals,texte:`Sourcing sur le téléphone : « ${d.mot} » annulé`},async()=>{await DB.maj('candidats',c.id,vals);Object.assign(c,vals)});dessinerPile();toast(nomC(c)+' revient dans la pile')}catch{PILE.fait.push(d)}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-pile]');if(!b||b.disabled)return;const a=b.dataset.pile;a==='annuler'?annulerPile():decider(a)});
 
 // ---------- Commercial : clients, relances, offres repérées, campagnes ----------
 const ST_OFFRE=['Brouillons prêts','Envoyé','En cours','Réponse positive','Réponse négative','Réponse','Pas d\'email','Poste pourvu','Écarté par Lou'];
@@ -367,7 +410,6 @@ pages.commercial=async(onglet)=>{
 document.addEventListener('click',e=>{
   const vo=e.target.closest('[data-voir]');if(vo){pages.candidats.f=vo.dataset.voir}
   const g=e.target.closest('[data-go]');if(g){location.hash=g.dataset.go;return}
-  const s=e.target.closest('[data-src]');if(s){gesteSourcing(s);return}
   const fo=e.target.closest('[data-fo]');if(fo){pages.commercial.fo=fo.dataset.fo;afficher.garde=true;afficher();return}
   const av=e.target.closest('[data-ouvre]');if(av)av.classList.toggle('ouvert');
 });
@@ -472,6 +514,7 @@ async function afficher(){
   document.querySelectorAll('#bas a').forEach(a=>a.classList.toggle('on',a.dataset.p===({poste:'postes',c:'',candidats:'',e:'commercial',clients:'commercial'}[f]??f)));
   try{$('#vue').innerHTML=await pages[f](id)}catch(e){console.error(e);$('#vue').innerHTML='<p class="vide">Impossible de charger. Vérifie le réseau.</p>'}
   document.body.classList.toggle('accueil',f==='aujourdhui');
+  if(f==='sourcing')dessinerPile();
   if(f==='candidats')remplirListeCand();
   if(!afficher.garde)window.scrollTo(0,0);afficher.garde=false;
 }

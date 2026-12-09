@@ -176,3 +176,25 @@ details summary{cursor:pointer;color:var(--muted);font-weight:600;padding:8px 2p
 #toast .annuler{background:none;border:0;color:#ff9db4;font-weight:600;padding:0;cursor:pointer}
 .pod.sans .pd{color:var(--muted);font-weight:500}
 #toast{width:max-content;white-space:nowrap}
+
+/* sourcing façon Tinder */
+.pile{position:relative;height:calc(100svh - 250px - var(--safe-t) - var(--safe-b));min-height:380px;margin:4px 0 14px}
+.carte-src{position:absolute;inset:0;background:var(--panel);border-radius:22px;box-shadow:0 6px 24px rgba(0,0,0,.08);padding:20px;display:flex;flex-direction:column;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab;overflow:hidden}
+.carte-src.dessous{transform:scale(.95) translateY(12px);opacity:.7;pointer-events:none}
+.cs-haut{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px}
+.carte-src .rond{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;font-size:24px;font-weight:600;background:var(--soft)}
+.carte-src h3{font-size:26px;font-weight:700;letter-spacing:-.02em;margin:0;line-height:1.1}
+.cs-poste{margin:6px 0 0;font-size:16px;font-weight:500}
+.cs-ville{margin:2px 0 0;font-size:14px;color:var(--muted)}
+.cs-avis{flex:1;overflow-y:auto;margin:14px -4px 0;padding:12px 14px;background:var(--bg);border-radius:14px;font-size:14.5px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;touch-action:pan-y}
+.cs-lien{display:block;text-align:center;margin-top:12px;font-weight:600;padding:10px;border-radius:12px;background:var(--bg)}
+.tampon{position:absolute;top:26px;padding:6px 12px;border:3px solid;border-radius:10px;font-weight:700;font-size:20px;letter-spacing:.04em;opacity:0;pointer-events:none}
+.oui-t{left:20px;color:var(--ok);transform:rotate(-12deg)}
+.non-t{right:20px;color:var(--accent);transform:rotate(12deg)}
+.boutons-pile{display:flex;justify-content:center;align-items:center;gap:16px}
+.rond-b{width:64px;height:64px;border-radius:50%;border:0;background:var(--panel);box-shadow:0 2px 10px rgba(0,0,0,.08);font-size:26px;cursor:pointer;color:var(--ink)}
+.rond-b.non{color:var(--accent)}
+.rond-b.oui{background:var(--accent);color:#fff;font-size:28px}
+.rond-b.petit-b{width:48px;height:48px;font-size:13px;font-weight:600;color:var(--muted)}
+.rond-b:disabled{opacity:.35}
+.pile-vide{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;text-align:center;background:var(--panel);border-radius:22px;padding:24px}
