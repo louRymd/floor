@@ -16,6 +16,9 @@ const tag=(t,c)=>t?`<span class="tag ${c||''}">${esc(t)}</span>`:'';
 const local=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString()};
 const auj=()=>local().slice(0,10);
 const dateFr=d=>{if(!d)return'';const x=new Date(String(d).length<=10?d+'T12:00':d);return isNaN(x)?String(d):x.toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:x.getFullYear()!==new Date().getFullYear()?'numeric':undefined})};
+const IC={tel:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',note:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',fiche:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',tache:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8 12 3 3 5-6"/>',in:'<path d="M4 4h16v16H4zM9 9v6M9 9h.01M13 15v-3a2 2 0 0 1 4 0v3"/>'};
+const ico=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
+const initiales=n=>String(n||'?').trim().split(/[\s-]+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase()||'?';
 const nomC=c=>[c.prenom,c.nom].filter(Boolean).join(' ')||'Sans nom';
 
 // ---------- accès aux données (remplaçable par un faux pour les essais) ----------
@@ -68,24 +71,44 @@ const pages={
     titre('Aujourd\'hui');
     const ex=S.kv.suivi?.extras||{},rdv=[],ouverts=postesOuverts();
     for(const p of ouverts)for(const c of (ex[p.id]?.candidats||[]))rdv.push({...c,p});
-    const a=auj(),prochains=rdv.filter(c=>c.date&&c.date>=a&&!['Placé','Arrêté'].includes(c.statut)).sort((x,y)=>(x.date+x.heure).localeCompare(y.date+y.heure));
-    const acaler=rdv.filter(c=>!['Placé','Arrêté','Présenté'].includes(c.statut)&&(!c.date||c.date<a));
-    const traiter=S.candidats.filter(c=>A_TRAITER.includes(c.suivi));
+    const a=auj(),prochains=rdv.filter(c=>c.date&&c.date>=a&&!['Placé','Arrêté','Décision'].includes(c.statut)).sort((x,y)=>(x.date+(x.heure||'')).localeCompare(y.date+(y.heure||'')));
+    const acaler=rdv.filter(c=>c.statut==='Entretien à caler'||(['Entretien','2e entretien'].includes(c.statut)&&(!c.date||c.date<a)));
+    const decision=rdv.filter(c=>c.statut==='Décision');
+    const traiter=S.candidats.filter(c=>A_TRAITER.includes(c.suivi)&&c.base!=='tri'&&c.etape!=='Out');
     const todos=S.todos.filter(t=>!t.fait).sort((x,y)=>(x.rang??999)-(y.rang??999)||String(x.echeance||'9').localeCompare(String(y.echeance||'9')));
     const faits=S.todos.filter(t=>t.fait).sort((x,y)=>String(y.fait_le).localeCompare(String(x.fait_le))).slice(0,5);
-    const jr=d=>{const x=new Date(d+'T12:00');return `<div class="j">${x.toLocaleDateString('fr-FR',{weekday:'short'})}<b>${x.getDate()}</b>${x.toLocaleDateString('fr-FR',{month:'short'})}</div>`};
+    const quand=c=>{const d=new Date(c.date+'T12:00'),j=Math.round((d-new Date(a+'T12:00'))/864e5);return (j===0?'Aujourd\'hui':j===1?'Demain':d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'short'}))+(c.heure?' · '+c.heure:'')};
+    const h=prochains[0],ficheH=h?relier({pid:h.p.id,cid:h.id}).fiche:null,telH=(ficheH?.telephone||'').replace(/[^\d+]/g,'');
+    const actions=[
+      ...acaler.map(c=>({av:c.nom,t:c.nom,s:(c.statut==='Entretien à caler'?'Entretien à caler':'Entretien à recaler')+' · '+clientCourt(c.p),go:'Caler',urg:1,attr:`data-rdv="${c.p.id}|${esc(c.id)}"`})),
+      ...decision.map(c=>({av:c.nom,t:c.nom,s:'Attend la décision · '+clientCourt(c.p),go:'Relancer',attr:`data-rdv="${c.p.id}|${esc(c.id)}"`}))];
+    const lib={'A répondu':['A répondu','Répondre'],'À appeler':['À appeler','Appeler'],'Brouillon prêt':['Brouillon prêt','Envoyer']};
+    const attente=traiter.map(c=>({av:nomC(c),t:nomC(c),s:lib[c.suivi][0]+' · '+([titreP(poste(c.poste_id)||{})||c.titre,poste(c.poste_id)?clientCourt(poste(c.poste_id)):''].filter(Boolean).join(' · ')),go:lib[c.suivi][1],urg:c.suivi==='A répondu',attr:`data-cand="${c.id}"`,k:c.suivi}))
+      .sort((x,y)=>(x.k==='A répondu'?0:1)-(y.k==='A répondu'?0:1));
+    const ligneA=x=>`<button class="ligne" ${x.attr}><span class="av">${esc(initiales(x.av))}</span><span class="t"><span class="n">${esc(x.t)}</span><span class="s">${esc(x.s)||'&nbsp;'}</span></span><span class="go ${x.urg?'urg':''}">${esc(x.go)}</span></button>`;
+    const nb=actions.length+todos.length+traiter.filter(c=>c.suivi==='A répondu').length;
+    const etapeMax=p=>{const cs=S.candidats.filter(c=>c.poste_id==p.id&&c.base!=='tri'),ch=(ex[p.id]?.candidats||[]).filter(c=>c.statut!=='Arrêté');
+      if(ch.some(c=>c.statut==='Décision'))return[5,'décision en attente'];if(ch.some(c=>/ntretien/.test(c.statut)))return[4,ch.length+' chez le client'];
+      if(ch.length||cs.some(c=>c.etape==='Présenté'))return[3,(ch.length||cs.filter(c=>c.etape==='Présenté').length)+' présenté(s)'];
+      if(cs.some(c=>c.etape==='RDV'))return[2,cs.filter(c=>c.etape==='RDV').length+' en RDV'];if(cs.some(c=>c.etape==='Contacté'))return[1,cs.filter(c=>c.etape==='Contacté').length+' contacté(s)'];return[0,'à lancer']};
     return `
-    <h2>Prochains rendez-vous</h2>
-    ${prochains.length?`<div class="liste">${prochains.map(c=>`<button class="ligne rdv" data-rdv="${c.p.id}|${esc(c.id)}">${jr(c.date)}<span class="t"><span class="n">${esc(c.nom)}</span><span class="s">${esc(clientCourt(c.p))} · ${esc(c.statut)}${c.heure?' · '+esc(c.heure):''}</span></span><span class="fl">›</span></button>`).join('')}</div>`:'<p class="vide">Aucun rendez-vous à venir.</p>'}
-    ${acaler.length?`<h2>À caler</h2><div class="liste">${acaler.map(c=>`<button class="ligne" data-rdv="${c.p.id}|${esc(c.id)}"><span class="t"><span class="n">${esc(c.nom)}</span><span class="s">${esc(clientCourt(c.p))}${c.date?' · prévu le '+dateFr(c.date):''}</span></span>${tag(c.statut,coulStatut(c.statut))}</button>`).join('')}</div>`:''}
-    <h2>Mes tâches</h2>
+    <p class="date">${new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}).replace(/^./,x=>x.toUpperCase())}</p>
+    <h1 class="bonjour">Bonjour Lou,<br>${nb?nb+' chose'+(nb>1?'s':'')+' à faire':'tout est calme'}</h1>
+    ${h?`<div class="hero"><p class="k">${esc(quand(h))} · ${esc(h.statut==='Entretien'||h.statut==='2e entretien'?h.statut.toLowerCase()+' chez le client':h.statut)}</p><p class="qui">${esc(h.nom)}</p><p class="quoi">${esc(titreP(h.p))} · ${esc(clientCourt(h.p))}${h.etape?' · '+esc(h.etape):''}</p>
+      <div class="bts">${telH?`<a href="tel:${esc(telH)}">Appeler</a>`:`<button data-rdv="${h.p.id}|${esc(h.id)}">Ouvrir</button>`}<button data-rdv="${h.p.id}|${esc(h.id)}" data-direct="1">Décaler</button></div></div>`:''}
+    ${prochains.length>1?`<div class="liste">${prochains.slice(1).map(c=>`<button class="ligne" data-rdv="${c.p.id}|${esc(c.id)}"><span class="av">${esc(initiales(c.nom))}</span><span class="t"><span class="n">${esc(c.nom)}</span><span class="s">${esc(quand(c))} · ${esc(clientCourt(c.p))}</span></span><span class="fl">›</span></button>`).join('')}</div>`:''}
+    <h2>À faire <small>toucher pour agir</small></h2>
+    ${actions.length?`<div class="liste">${actions.map(ligneA).join('')}</div>`:'<p class="vide">Aucun entretien à caler.</p>'}
+    ${attente.length?`<h2>Candidats qui attendent <small>${attente.length}</small></h2><div class="liste">${attente.slice(0,5).map(ligneA).join('')}</div>
+      ${attente.length>5?`<a class="btn sec" style="display:block;text-align:center" href="#candidats" data-voir="traiter">Voir les ${attente.length-5} autres</a>`:''}`:''}
+    <h2>Mes tâches <small>${todos.length||''}</small></h2>
     <div class="liste" id="todos">
-      ${todos.map(ligneTodo).join('')||''}
+      ${todos.map(ligneTodo).join('')}
       <form class="ajout" id="ajtodo"><input id="ttexte" placeholder="Nouvelle tâche" aria-label="Nouvelle tâche" required><button class="btn">Ajouter</button></form>
     </div>
     ${faits.length?`<details><summary>Faites récemment</summary><div class="liste">${faits.map(ligneTodo).join('')}</div></details>`:''}
-    <h2>Candidats à traiter</h2>
-    ${traiter.length?`<div class="liste">${traiter.map(ligneCand).join('')}</div>`:'<p class="vide">Rien à traiter.</p>'}
+    <h2>Postes ouverts <small><a href="#postes">tout voir</a></small></h2>
+    <div class="defile">${ouverts.filter(p=>!p.masque).map(p=>{const [n,txt]=etapeMax(p);return `<a class="pc" href="#poste/${p.id}"><b>${esc(titreP(p))}</b><em>${esc(clientCourt(p))}</em><div class="pip">${[1,2,3,4,5].map(k=>`<i class="${k<=n?'f':''}"></i>`).join('')}</div><div class="n">${esc(txt)}</div></a>`}).join('')}</div>
     <p class="petit" style="text-align:center;margin-top:28px"><button class="lien" id="sortir">Se déconnecter</button></p>`;
   },
   async postes(){
@@ -133,7 +156,7 @@ const pages={
       ${c.titre||c.entreprise?`<div>${esc(c.titre||'')}${c.entreprise?' · '+esc(c.entreprise):''}</div>`:''}
       ${c.ville?`<div class="petit">${esc(c.ville)}</div>`:''}
       <div class="chiffres">${tag(c.etape,coulEtape(c.etape))}${c.suivi?tag(c.suivi,A_TRAITER.includes(c.suivi)?'warn':'gris'):''}${c.verdict?tag(c.verdict,'gris'):''}</div>
-      <div class="actions">${p&&OUVERTS.includes(p.statut)?`<button class="btn sec" data-cand="${c.id}">⚡ Actions rapides</button>`:''}${tel?`<a class="btn" href="tel:${esc(tel)}">Appeler</a>`:''}${c.email?`<a class="btn sec" href="mailto:${esc(c.email)}">E-mail</a>`:''}${c.linkedin?`<a class="btn sec" href="${esc(c.linkedin)}" target="_blank" rel="noopener">LinkedIn</a>`:''}</div></div>
+      <button class="btn" style="width:100%;margin-top:14px" data-cand="${c.id}">Pour faire quoi ?</button></div>
     <div class="liste">
       <div class="champ"><label>Poste</label><span class="v">${p?`<a href="#poste/${p.id}">${esc(titreP(p))} · ${esc(clientCourt(p))}</a>`:'—'}</span></div>
       <div class="champ"><label for="cetape">Étape</label><select id="cetape">${ETAPES.concat(ETAPES.includes(c.etape)||!c.etape?[]:[c.etape]).map(e=>`<option ${e===c.etape?'selected':''}>${esc(e)}</option>`).join('')}${c.etape?'':'<option selected value="">—</option>'}</select></div>
@@ -223,17 +246,19 @@ function menuCand(o){
   const {fiche,sem,pid}=MENU=relier(o),p=pid?poste(pid):null,nom=fiche?nomC(fiche):sem?.nom,tel=(fiche?.telephone||'').replace(/[^\d+]/g,'');
   const chips=(liste,actu,act)=>`<div class="puces">${liste.map(v=>`<button class="${v===actu?'on':''}" data-act="${act}" data-v="${esc(v)}">${esc(v||'—')}</button>`).join('')}</div>`;
   const f=$('#feuille');
-  f.innerHTML=`<h3>${esc(nom)}<span class="petit" style="display:block;font-weight:400">${esc([fiche?.titre,p?clientCourt(p):''].filter(Boolean).join(' · '))}</span></h3>
-  <p class="petit" style="margin:-4px 0 10px">Pour faire quoi ?</p>
-  <div class="menu">
-    ${tel?`<a class="btn" href="tel:${esc(tel)}">📞 Appeler</a>`:''}
-    ${fiche?.email?`<a class="btn sec" href="mailto:${esc(fiche.email)}">✉️ E-mail</a>`:''}
-    ${p&&OUVERTS.includes(p.statut)?`<button class="btn sec" data-act="rdv">📅 ${sem?'Modifier l\'entretien':'Caler un entretien'}</button>`:''}
-    <button class="btn sec" data-act="note">📝 Ajouter une note</button>
-    ${fiche?`<a class="btn sec" href="#c/${fiche.id}" data-act="fermer">👤 Voir la fiche</a>`:''}
+  const peutRdv=p&&OUVERTS.includes(p.statut);
+  f.innerHTML=`<div class="qui"><span class="av">${esc(initiales(nom))}</span><div><h3>${esc(nom)}</h3><div class="petit">${esc([fiche?.titre,p?clientCourt(p):'',sem?.date?'entretien '+dateFr(sem.date)+(sem.heure?' '+sem.heure:''):''].filter(Boolean).join(' · '))}</div></div></div>
+  <h4>Pour faire quoi ?</h4>
+  <div class="tuiles">
+    ${peutRdv?`<button class="main" data-act="rdv">${ico('cal')}${sem?.date?'Modifier l\'entretien':'Caler l\'entretien'}</button>`:''}
+    ${tel?`<a class="${peutRdv?'':'main'}" href="tel:${esc(tel)}">${ico('tel')}Appeler</a>`:''}
+    ${fiche?.email?`<a href="mailto:${esc(fiche.email)}">${ico('mail')}E-mail</a>`:''}
+    <button data-act="note">${ico('note')}Noter</button>
+    ${fiche?`<a href="#c/${fiche.id}" data-act="fermer">${ico('fiche')}Sa fiche</a>`:''}
+    ${fiche?.linkedin?`<a href="${esc(fiche.linkedin)}" target="_blank" rel="noopener">${ico('in')}LinkedIn</a>`:''}
   </div>
-  ${sem?`<h4>Chez le client${sem.date?' · '+dateFr(sem.date)+(sem.heure?' '+esc(sem.heure):''):''}</h4>${chips(STATUTS,sem.statut,'statut')}`:''}
-  ${fiche?`<h4>Étape</h4>${chips(['À contacter','Contacté','RDV','Présenté','Out'],fiche.etape,'etape')}
+  ${sem?`<h4>Chez le client, en un geste</h4>${chips(STATUTS,sem.statut,'statut')}`:''}
+  ${fiche?`<h4>Où en est ${esc(fiche.prenom||'la personne')}</h4>${chips(['À contacter','Contacté','RDV','Présenté','Out'],fiche.etape,'etape')}
   <h4>Suivi</h4>${chips(['À appeler','A répondu','Relancé','Sans réponse','Refuse'],fiche.suivi,'suivi')}`:''}
   <div class="actions"><button class="btn sec" data-act="fermer">Fermer</button></div>`;
   if(!f.open)f.showModal();
@@ -279,7 +304,7 @@ function feuilleNote(pid){
 }
 document.addEventListener('click',e=>{
   const k=e.target.closest('[data-cand]');if(k){menuCand({id:+k.dataset.cand});return}
-  const r=e.target.closest('[data-rdv]');if(r){const [pid,cid]=r.dataset.rdv.split('|');cid?menuCand({pid,cid}):feuilleRdv(pid,null);return}
+  const r=e.target.closest('[data-rdv]');if(r){const [pid,cid]=r.dataset.rdv.split('|');r.dataset.direct?feuilleRdv(pid,cid):cid?menuCand({pid,cid}):feuilleRdv(pid,null);return}
   const q=e.target.closest('[data-act]');if(q){actionMenu(q);return}
   const n=e.target.closest('[data-pnote]');if(n)feuilleNote(n.dataset.pnote)});
 $('#feuille')?.addEventListener('click',e=>{if(e.target.id==='feuille')e.target.close()});
@@ -298,7 +323,7 @@ pages.sourcing=async(pid)=>{
       ${!choix?`<div class="s">${esc(titreP(poste(c.poste_id)))} · ${esc(clientCourt(poste(c.poste_id)))}</div>`:''}
       ${c.note?`<p class="avis" data-ouvre>${esc(c.note)}</p>`:''}
       ${c.linkedin?`<p class="s" style="margin:6px 0 0"><a href="${esc(c.linkedin)}" target="_blank" rel="noopener">Voir le LinkedIn ›</a></p>`:''}
-      <div class="gestes"><button class="oui" data-src="${c.id}|process">✅ Pipeline</button><button data-src="${c.id}|vivier">📁 Vivier</button><button data-src="${c.id}|attente">⏸ Attente</button><button class="non" data-src="${c.id}|ecarter">✕ Écarter</button></div></div>`).join('')
+      <div class="gestes"><button class="oui" data-src="${c.id}|process">Pipeline</button><button data-src="${c.id}|vivier">Vivier</button><button data-src="${c.id}|attente">Attente</button><button class="non" data-src="${c.id}|ecarter">Écarter</button></div></div>`).join('')
       ||'<p class="vide">Tout est trié. Le prochain lot arrive après le sourcing de la nuit.</p>'}
     ${att?`<p class="petit">${att} profil(s) en attente : ils restent sur le Mac (onglet Sourcing).</p>`:''}`;
 };
@@ -336,6 +361,7 @@ pages.commercial=async(onglet)=>{
   return `<div class="onglets">${tabs.map(([k,l])=>`<button class="${k===onglet?'on':''}" data-go="#commercial/${k}">${l}</button>`).join('')}</div>${corps}`;
 };
 document.addEventListener('click',e=>{
+  const vo=e.target.closest('[data-voir]');if(vo){pages.candidats.f=vo.dataset.voir}
   const g=e.target.closest('[data-go]');if(g){location.hash=g.dataset.go;return}
   const s=e.target.closest('[data-src]');if(s){gesteSourcing(s);return}
   const fo=e.target.closest('[data-fo]');if(fo){pages.commercial.fo=fo.dataset.fo;afficher.garde=true;afficher();return}
@@ -378,7 +404,7 @@ document.addEventListener('change',async e=>{
   try{await changer('treso',null,ch,async()=>{Object.assign(r,ch);delete r.recette_id;delete r.avant;T.maj=new Date().toISOString();T.par='Lou (téléphone)';await DB.majKv('treso',JSON.stringify(T))});afficher.garde=true;afficher()}catch{t.value=avant}
 });
 
-function ligneCand(c){const p=poste(c.poste_id);return `<button class="ligne" data-cand="${c.id}"><span class="t"><span class="n">${esc(nomC(c))}</span><span class="s">${esc([c.titre,p?clientCourt(p):''].filter(Boolean).join(' · '))||'&nbsp;'}</span></span>${A_TRAITER.includes(c.suivi)?tag(c.suivi,'warn'):tag(c.etape,coulEtape(c.etape))}</button>`}
+function ligneCand(c){const p=poste(c.poste_id);return `<button class="ligne" data-cand="${c.id}"><span class="av">${esc(initiales(nomC(c)))}</span><span class="t"><span class="n">${esc(nomC(c))}</span><span class="s">${esc([c.titre,p?clientCourt(p):''].filter(Boolean).join(' · '))||'&nbsp;'}</span></span>${A_TRAITER.includes(c.suivi)?tag(c.suivi,'warn'):tag(c.etape,coulEtape(c.etape))}</button>`}
 function ligneTodo(t){const p=t.poste_id?poste(t.poste_id):null;return `<label class="todo ${t.fait?'fait':''}"><input type="checkbox" data-todo="${t.id}" ${t.fait?'checked':''}><span class="t">${esc(t.texte)}${t.echeance||p?`<span class="s"><br>${[t.echeance?dateFr(t.echeance):'',p?clientCourt(p):''].filter(Boolean).join(' · ')}</span>`:''}</span></label>`}
 function blocNotes(notes){notes=[...notes].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||b.id-a.id);
   if(!notes.length)return'<p class="vide">Pas de note en ligne.</p>';
@@ -395,12 +421,33 @@ function remplirListeCand(){
   $('#ncand').textContent=l.length+' candidat(s)'+(l.length>200?' · 200 affichés, affine la recherche':'');
 }
 
+// ---------- le + : ajouter vite, d'où qu'on soit ----------
+function feuillePlus(){
+  const f=$('#feuille'),ps=postesOuverts();
+  f.innerHTML=`<h3>Ajouter</h3><div class="choixplus">
+    <button data-plus="tache">${ico('tache')}Une tâche</button>
+    <button data-plus="note">${ico('note')}Une note sur un candidat</button>
+    <button data-plus="rdv">${ico('cal')}Un entretien chez le client</button></div>
+    <div id="pluscorps"></div><div class="actions"><button class="btn sec" data-act="fermer">Fermer</button></div>`;
+  if(!f.open)f.showModal();
+  f.onclick=e=>{const b=e.target.closest('[data-plus]');if(!b)return;const k=b.dataset.plus,c=$('#pluscorps');
+    f.querySelectorAll('[data-plus]').forEach(x=>x.style.outline=x===b?'2px solid var(--accent)':'');
+    if(k==='tache'){c.innerHTML=`<form id="fplus" style="margin-top:14px"><label>La tâche<input id="ptache" required placeholder="Rappeler le client DSV…"></label><button class="btn" style="width:100%">Ajouter la tâche</button></form>`;$('#ptache').focus();
+      $('#fplus').onsubmit=async ev=>{ev.preventDefault();const texte=$('#ptache').value.trim();if(!texte)return;const tmp=-Date.now(),ligne={id:tmp,texte,fait:0,cree:local().slice(0,19).replace('T',' ')};
+        try{await changer('todo_ajout',null,{tmp_id:tmp,texte},async()=>{await DB.ajout('todos',ligne);S.todos.push(ligne)});f.close();afficher.garde=true;afficher()}catch{}}}
+    if(k==='note'){c.innerHTML=`<label style="margin-top:14px">Qui ?<input id="pqui" type="search" placeholder="Tape un nom" autocomplete="off"></label><div id="qres" class="liste"></div>`;$('#pqui').focus();
+      $('#pqui').oninput=e2=>{const q=e2.target.value.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');$('#qres').innerHTML=q.length<2?'':S.candidats.filter(x=>nomC(x).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').includes(q)).slice(0,6).map(ligneCand).join('')}}
+    if(k==='rdv'){c.innerHTML=`<h4>Pour quel poste ?</h4><div class="liste">${ps.map(p=>`<button class="ligne" data-rdv="${p.id}|"><span class="t"><span class="n">${esc(titreP(p))}</span><span class="s">${esc(clientCourt(p))}</span></span><span class="fl">›</span></button>`).join('')}</div>`}};
+}
+$('#plus').onclick=feuillePlus;
+
 // ---------- navigation ----------
 async function afficher(){
   const h=(location.hash||'#aujourdhui').slice(1),[nom,id]=h.split('/');
   const f=pages[nom]?nom:'aujourdhui';
   document.querySelectorAll('#bas a').forEach(a=>a.classList.toggle('on',a.dataset.p===({poste:'postes',c:'',candidats:'',e:'commercial',clients:'commercial'}[f]??f)));
   try{$('#vue').innerHTML=await pages[f](id)}catch(e){console.error(e);$('#vue').innerHTML='<p class="vide">Impossible de charger. Vérifie le réseau.</p>'}
+  document.body.classList.toggle('accueil',f==='aujourdhui');
   if(f==='candidats')remplirListeCand();
   if(!afficher.garde)window.scrollTo(0,0);afficher.garde=false;
 }

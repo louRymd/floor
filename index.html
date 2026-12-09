@@ -1,10 +1,11 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#000000"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Floor">
+<meta name="theme-color" content="#f2f2f0" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#18181a" media="(prefers-color-scheme: dark)"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Floor">
 <meta name="robots" content="noindex,nofollow">
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icone-180.png"><link rel="icon" href="icone-192.png"><title>Floor</title>
-<link rel="stylesheet" href="style.css?v=4"></head><body>
-<header id="haut"><button id="retour" aria-label="Retour" hidden>‹</button><h1 id="titre">Floor</h1><span id="etat" role="status"></span><a id="loupe" href="#candidats" aria-label="Chercher un candidat">⌕</a></header>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=5"></head><body>
+<header id="haut"><button id="retour" aria-label="Retour" hidden>‹</button><h1 id="titre">Floor</h1><span id="etat" role="status"></span><a id="loupe" href="#candidats" aria-label="Chercher un candidat"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></a></header>
 <form id="porte" hidden>
   <img src="icone-192.png" alt="" width="96" height="96">
   <h2 id="ptitre">Floor Hunting</h2>
@@ -16,16 +17,17 @@
 </form>
 <main id="vue"></main>
 <nav id="bas" hidden>
-  <a href="#aujourdhui" data-p="aujourdhui"><b>◎</b>Aujourd'hui</a>
-  <a href="#postes" data-p="postes"><b>▤</b>Postes</a>
-  <a href="#sourcing" data-p="sourcing"><b>✚</b>Sourcing</a>
-  <a href="#commercial" data-p="commercial"><b>◆</b>Commercial</a>
-  <a href="#treso" data-p="treso"><b>€</b>Tréso</a>
+  <a href="#aujourdhui" data-p="aujourdhui"><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg>Aujourd'hui</a>
+  <a href="#postes" data-p="postes"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3"/></svg>Postes</a>
+  <a href="#sourcing" data-p="sourcing"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M2 21a8 8 0 0 1 13-6M19 14v6M16 17h6"/></svg>Sourcing</a>
+  <button id="plus" type="button" aria-label="Ajouter">+</button>
+  <a href="#commercial" data-p="commercial"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Commercial</a>
+  <a href="#treso" data-p="treso"><svg viewBox="0 0 24 24"><path d="M17 6a7 7 0 1 0 0 12M4 10h9M4 14h9"/></svg>Tréso</a>
 </nav>
 <dialog id="feuille"></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 <script>
 if("serviceWorker" in navigator && !window.FAUX_DB){
   const avait=!!navigator.serviceWorker.controller;let fait=false;
