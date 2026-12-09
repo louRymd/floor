@@ -316,22 +316,25 @@ $('#feuille')?.addEventListener('click',e=>{if(e.target.id==='feuille')e.target.
 // ---------- Sourcing : trier les profils remontés en un geste ----------
 // ---------- Sourcing façon Tinder : une pile de profils par poste ----------
 const VERDICT={ok:['Excellent','ok'],mid:['Transférable','warn'],bof:['Bof','gris']};
-const aTrier=()=>S.candidats.filter(c=>c.base==='tri'&&!c.en_attente&&OUVERTS.includes(poste(c.poste_id)?.statut));
+const aTrier=(tard)=>S.candidats.filter(c=>c.base==='tri'&&!!c.en_attente===!!tard&&OUVERTS.includes(poste(c.poste_id)?.statut));
 const ordreTri=(a,b)=>(a.rang??1e9)-(b.rang??1e9)||String(b.cree||'').localeCompare(a.cree||'');
-let PILE={pid:null,fait:[]};
+let PILE={pid:null,tard:false,fait:[]};
 pages.sourcing=async(pid)=>{
   const vus=aTrier(),ids=[...new Set(vus.map(c=>c.poste_id))].sort((a,b)=>vus.filter(c=>c.poste_id==b).length-vus.filter(c=>c.poste_id==a).length);
   if(!pid){
     titre('Sourcing');
     return `<h1 class="bonjour" style="font-size:30px">${vus.length?vus.length+' profil'+(vus.length>1?'s':'')+' à trier':'Tout est trié'}</h1>
-    ${ids.map(i=>{const p=poste(i),n=vus.filter(c=>c.poste_id==i);return `<a class="ligne" href="#sourcing/${i}"><span class="av" style="background:var(--accent);color:#fff">${n.length}</span><span class="t"><span class="n">${esc(titreP(p))}</span><span class="s">${esc(clientCourt(p))} · ${n.filter(c=>c.verdict==='ok').length} excellent(s)</span></span><span class="fl">›</span></a>`}).join('')
+    ${ids.concat([...new Set(aTrier(true).map(c=>c.poste_id))].filter(i=>!ids.includes(i))).map(i=>{const p=poste(i),n=vus.filter(c=>c.poste_id==i),t=aTrier(true).filter(c=>c.poste_id==i).length;return `<a class="ligne" href="#sourcing/${i}"><span class="av" style="background:var(--accent);color:#fff">${n.length}</span><span class="t"><span class="n">${esc(titreP(p))}</span><span class="s">${esc(clientCourt(p))} · ${n.filter(c=>c.verdict==='ok').length} excellent(s)${t?' · '+t+' pour plus tard':''}</span></span><span class="fl">›</span></a>`}).join('')
       ||'<p class="vide">Le prochain lot arrive après le sourcing de la nuit.</p>'}
     <p class="petit" style="margin-top:14px">Dans chaque poste : glisse à droite pour que le profil soit contacté, à gauche pour l'écarter.</p>`;
   }
-  const p=poste(pid);titre(p?titreP(p):'Sourcing',true);
-  if(PILE.pid!==+pid)PILE={pid:+pid,fait:[]};
-  return `<div class="pile" id="pile"></div>
-    <div class="boutons-pile"><button class="rond-b non" data-pile="ecarter" aria-label="Écarter">✕</button><button class="rond-b petit-b" data-pile="annuler" aria-label="Annuler le dernier">↺</button><button class="rond-b petit-b" data-pile="vivier" aria-label="Ranger au vivier">Vivier</button><button class="rond-b oui" data-pile="contacter" aria-label="À contacter">✓</button></div>
+  const tard=String(pid).endsWith('t');pid=parseInt(pid);
+  const p=poste(pid);titre(p?(tard?'Plus tard · ':'')+titreP(p):'Sourcing',true);
+  if(PILE.pid!==pid||PILE.tard!==tard)PILE={pid,tard,fait:[]};
+  const nt=aTrier(true).filter(c=>c.poste_id==pid).length;
+  return `${tard?`<p class="petit" style="margin:0 2px 8px">Les profils que tu as mis de côté. <a href="#sourcing/${pid}">Retour à la pile</a></p>`:nt?`<a class="plustard-lien" href="#sourcing/${pid}t">${nt} profil${nt>1?'s':''} mis de côté pour plus tard ›</a>`:''}
+    <div class="pile" id="pile"></div>
+    <div class="boutons-pile"><button class="rond-b non" data-pile="ecarter" aria-label="Écarter">✕</button><button class="rond-b petit-b" data-pile="annuler" aria-label="Annuler le dernier">↺</button><button class="rond-b petit-b" data-pile="tard" aria-label="Plus tard">Plus<br>tard</button><button class="rond-b petit-b" data-pile="vivier" aria-label="Ranger au vivier">Vivier</button><button class="rond-b oui" data-pile="contacter" aria-label="À contacter">✓</button></div>
     <p class="petit" id="pilecompte" style="text-align:center"></p>`;
 };
 function carteSrc(c,dessous){
@@ -342,15 +345,17 @@ function carteSrc(c,dessous){
     <h3>${esc(nomC(c))}</h3>
     <p class="cs-poste">${esc([c.titre,c.entreprise].filter(Boolean).join(' · '))||'&nbsp;'}</p>
     ${c.ville?`<p class="cs-ville">${esc(c.ville)}</p>`:''}
-    <div class="cs-avis">${c.note?esc(c.note):'<span class="petit">Pas d\'avis noté par le sourcing.</span>'}</div>
-    ${c.linkedin?`<a class="cs-lien" href="${esc(c.linkedin)}" target="_blank" rel="noopener">Voir son LinkedIn ›</a>`:''}
+    <div class="chiffres">${c.annees_exp?tag(c.annees_exp+' an'+(+c.annees_exp>1?'s':'')+' d\'exp.','gris'):''}${c.source?tag(c.source,'gris'):''}</div>
+    <div class="cs-avis">${c.parcours?`<b class="cs-t">Parcours</b>${esc(c.parcours)}`:''}${c.note?`<b class="cs-t">Avis du sourcing</b>${esc(c.note)}`:''}${!c.parcours&&!c.note?'<span class="petit">Rien de lu sur son parcours.</span>':''}
+      ${(c.parcours||'').length+(c.note||'').length<220?'<p class="cs-maigre">Parcours peu détaillé : regarde son LinkedIn avant de choisir.</p>':''}</div>
+    ${c.linkedin?`<a class="cs-lien ${(c.parcours||'').length+(c.note||'').length<220?'fort':''}" href="${esc(c.linkedin)}" target="_blank" rel="noopener">Voir son LinkedIn ›</a>`:''}
   </article>`;
 }
 function dessinerPile(){
   const el=$('#pile');if(!el)return;
-  const l=aTrier().filter(c=>c.poste_id==PILE.pid).sort(ordreTri);
+  const l=aTrier(PILE.tard).filter(c=>c.poste_id==PILE.pid).sort(ordreTri);
   $('#pilecompte').textContent=l.length?`${l.length} profil${l.length>1?'s':''} à trier`:'';
-  el.innerHTML=l.length?l.slice(0,2).reverse().map((c,i,arr)=>carteSrc(c,arr.length===2&&i===0)).join(''):`<div class="pile-vide"><b>Tout est trié pour ce poste</b><span class="petit">Le prochain lot arrive après le sourcing de la nuit.</span><a class="btn sec" href="#sourcing">Autres postes</a></div>`;
+  el.innerHTML=l.length?l.slice(0,2).reverse().map((c,i,arr)=>carteSrc(c,arr.length===2&&i===0)).join(''):`<div class="pile-vide"><b>${PILE.tard?'Plus rien de côté':'Tout est trié pour ce poste'}</b><span class="petit">${PILE.tard?'Tous tes profils mis de côté sont triés.':'Le prochain lot arrive après le sourcing de la nuit.'}</span><a class="btn sec" href="${PILE.tard?'#sourcing/'+PILE.pid:'#sourcing'}">${PILE.tard?'Retour à la pile':'Autres postes'}</a></div>`;
   document.querySelectorAll('.boutons-pile [data-pile]:not([data-pile=annuler])').forEach(b=>b.disabled=!l.length);
   const ann=document.querySelector('[data-pile=annuler]');if(ann)ann.disabled=!PILE.fait.length;
   const haut=el.querySelector('.carte-src:not(.dessous)');if(haut)glisserCarte(haut);
@@ -367,19 +372,20 @@ function glisserCarte(k){
     decider(dx>0?'contacter':'ecarter',k)};
   k.addEventListener('pointerup',fin);k.addEventListener('pointercancel',fin);
 }
-const DECISIONS={contacter:[{base:'process',etape:'À contacter',en_attente:0},'à contacter'],ecarter:[{base:'ecarte',en_attente:0},'écarté'],vivier:[{base:'vivier',en_attente:0},'rangé au vivier']};
+const DECISIONS={tard:[{en_attente:1},'mis de côté pour plus tard'],contacter:[{base:'process',etape:'À contacter',en_attente:0},'à contacter'],ecarter:[{base:'ecarte',en_attente:0},'écarté'],vivier:[{base:'vivier',en_attente:0},'rangé au vivier']};
 async function decider(a,k){
   k=k||document.querySelector('.carte-src:not(.dessous)');if(!k)return;
   const c=S.candidats.find(x=>x.id==k.dataset.id),[vals,mot]=DECISIONS[a],avant={base:c.base,etape:c.etape??null,en_attente:c.en_attente||0};
   const sens=a==='contacter'?1:a==='ecarter'?-1:0;
+  if(a==='tard'&&PILE.tard)return;
   k.style.transition='transform .3s,opacity .3s';k.style.transform=sens?`translateX(${sens*130}%) rotate(${sens*18}deg)`:'translateY(-30%) scale(.9)';k.style.opacity=0;
   try{await changer('cand_maj',c.id,{vals,texte:`Sourcing sur le téléphone : ${mot}`},async()=>{await DB.maj('candidats',c.id,vals);Object.assign(c,vals)});
     PILE.fait.push({id:c.id,avant,mot});setTimeout(dessinerPile,250);
-    if(a==='contacter')toast(nomC(c)+' : à contacter')}
+    if(a==='contacter')toast(nomC(c)+' : à contacter');if(a==='tard')toast(nomC(c)+' : pour plus tard');if(a==='tard'&&!PILE.tard)setTimeout(()=>{afficher.garde=true;afficher()},260)}
   catch{k.style.transform='';k.style.opacity=1}
 }
 async function annulerPile(){
-  const d=PILE.fait.pop();if(!d)return;const c=S.candidats.find(x=>x.id===d.id),vals={base:'tri',etape:d.avant.etape,en_attente:0};
+  const d=PILE.fait.pop();if(!d)return;const c=S.candidats.find(x=>x.id===d.id),vals={base:'tri',etape:d.avant.etape,en_attente:d.avant.en_attente};
   try{await changer('cand_maj',c.id,{vals,texte:`Sourcing sur le téléphone : « ${d.mot} » annulé`},async()=>{await DB.maj('candidats',c.id,vals);Object.assign(c,vals)});dessinerPile();toast(nomC(c)+' revient dans la pile')}catch{PILE.fait.push(d)}
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pile]');if(!b||b.disabled)return;const a=b.dataset.pile;a==='annuler'?annulerPile():decider(a)});
