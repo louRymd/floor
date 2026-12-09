@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Floor">
+<meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icone-180.png"><link rel="icon" href="icone-192.png"><title>Floor</title>
+<link rel="stylesheet" href="style.css?v=1"></head><body>
+<header id="haut"><button id="retour" aria-label="Retour" hidden>‹</button><h1 id="titre">Floor</h1><span id="etat" role="status"></span></header>
+<form id="porte" hidden>
+  <img src="icone-192.png" alt="" width="96" height="96">
+  <h2 id="ptitre">Floor Hunting</h2>
+  <label>E-mail<input id="pmail" type="email" autocomplete="username" required></label>
+  <label>Mot de passe<input id="pmdp" type="password" autocomplete="current-password" required minlength="8"></label>
+  <button class="btn" id="pbtn">Entrer</button>
+  <button type="button" class="lien" id="pcreer">Première fois ? Créer mon accès</button>
+  <p id="perr" class="ko" role="alert"></p>
+</form>
+<main id="vue"></main>
+<nav id="bas" hidden>
+  <a href="#aujourdhui" data-p="aujourdhui"><b>◎</b>Aujourd'hui</a>
+  <a href="#postes" data-p="postes"><b>▤</b>Postes</a>
+  <a href="#candidats" data-p="candidats"><b>☺</b>Candidats</a>
+  <a href="#clients" data-p="clients"><b>◆</b>Clients</a>
+</nav>
+<div id="toast" role="status" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js"></script>
+<script src="app.js?v=1"></script>
+<script>
+if("serviceWorker" in navigator && !window.FAUX_DB){
+  const avait=!!navigator.serviceWorker.controller;let fait=false;
+  navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{r.update();document.addEventListener("visibilitychange",()=>{if(!document.hidden)r.update()})});
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(avait&&!fait){fait=true;location.reload()}});
+}
+</script></body></html>
