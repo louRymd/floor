@@ -186,8 +186,10 @@ details summary{cursor:pointer;color:var(--muted);font-weight:600;padding:8px 2p
 .carte-src h3{font-size:26px;font-weight:700;letter-spacing:-.02em;margin:0;line-height:1.1}
 .cs-poste{margin:6px 0 0;font-size:16px;font-weight:500}
 .cs-ville{margin:2px 0 0;font-size:14px;color:var(--muted)}
-.cs-avis{flex:1;overflow-y:auto;margin:14px -4px 0;padding:12px 14px;background:var(--bg);border-radius:14px;font-size:14.5px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;touch-action:pan-y}
-.cs-lien{display:block;text-align:center;margin-top:12px;font-weight:600;padding:10px;border-radius:12px;background:var(--bg)}
+.cs-corps{flex:1;min-height:0;overflow-y:auto;margin-top:8px;touch-action:pan-y}
+.cs-avis{margin:10px 0 0;padding:12px 14px;background:var(--bg);border-radius:14px;font-size:14.5px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;touch-action:pan-y}
+.cs-droite{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.cs-lien{font-weight:600;font-size:15px;padding:11px 16px;border-radius:99px;background:var(--accent);color:#fff;text-decoration:none}
 .tampon{position:absolute;top:26px;padding:6px 12px;border:3px solid;border-radius:10px;font-weight:700;font-size:20px;letter-spacing:.04em;opacity:0;pointer-events:none}
 .oui-t{left:20px;color:var(--ok);transform:rotate(-12deg)}
 .non-t{right:20px;color:var(--accent);transform:rotate(12deg)}
@@ -201,7 +203,6 @@ details summary{cursor:pointer;color:var(--muted);font-weight:600;padding:8px 2p
 .cs-t{display:block;font-size:12px;font-weight:600;color:var(--muted);margin:0 0 4px}
 .cs-t:not(:first-child){margin-top:12px}
 .cs-maigre{margin:10px 0 0;font-size:13px;color:var(--warn);white-space:normal}
-.cs-lien.fort{background:var(--accent);color:#fff}
 .carte-src .chiffres{margin-top:8px}
 .plustard-lien{display:block;margin:0 0 8px;padding:9px 14px;border-radius:12px;background:var(--panel);box-shadow:var(--ombre);font-size:14px;font-weight:600}
 .boutons-pile{gap:12px}

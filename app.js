@@ -379,15 +379,14 @@ function carteSrc(c,dessous){
   const [v,cl]=VERDICT[c.verdict]||['',''];
   return `<article class="carte-src${dessous?' dessous':''}" data-id="${c.id}">
     <span class="tampon oui-t">CONTACTER</span><span class="tampon non-t">NON</span>
-    <div class="cs-haut"><span class="rond">${esc(initiales(nomC(c)))}</span>${v?`<span class="tag ${cl}">${v}</span>`:''}</div>
+    <div class="cs-haut"><span class="rond">${esc(initiales(nomC(c)))}</span><span class="cs-droite">${c.linkedin?`<a class="cs-lien" href="${esc(c.linkedin)}" target="_blank" rel="noopener">LinkedIn ›</a>`:''}${v?`<span class="tag ${cl}">${v}</span>`:''}</span></div>
     <h3>${esc(nomC(c))}</h3>
     <p class="cs-poste">${esc([c.titre,c.entreprise].filter(Boolean).join(' · '))||'&nbsp;'}</p>
     ${c.ville?`<p class="cs-ville">${esc(c.ville)}</p>`:''}
     <div class="chiffres">${c.annees_exp?tag(c.annees_exp+' an'+(+c.annees_exp>1?'s':'')+' d\'exp.','gris'):''}${c.source?tag(c.source,'gris'):''}</div>
-    ${grilleHtml(c)}
+    <div class="cs-corps">${grilleHtml(c)}
     <div class="cs-avis">${c.parcours?`<b class="cs-t">Parcours</b>${esc(c.parcours)}`:''}${c.note?`<b class="cs-t">Avis du sourcing</b>${esc(c.note)}`:''}${!c.parcours&&!c.note?'<span class="petit">Rien de lu sur son parcours.</span>':''}
-      ${(c.parcours||'').length+(c.note||'').length<220?'<p class="cs-maigre">Parcours peu détaillé : regarde son LinkedIn avant de choisir.</p>':''}</div>
-    ${c.linkedin?`<a class="cs-lien ${(c.parcours||'').length+(c.note||'').length<220?'fort':''}" href="${esc(c.linkedin)}" target="_blank" rel="noopener">Voir son LinkedIn ›</a>`:''}
+      ${(c.parcours||'').length+(c.note||'').length<220?'<p class="cs-maigre">Parcours peu détaillé : regarde son LinkedIn avant de choisir.</p>':''}</div></div>
   </article>`;
 }
 function dessinerPile(){
