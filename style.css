@@ -218,7 +218,7 @@ div.lg{cursor:default}.lg>span:first-child{flex:1;min-width:0}.lg b{display:bloc
 /* LinkedIn, toujours visible */
 .li{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:46px;border-radius:13px;background:#0A66C2;color:#fff;font-weight:600;font-size:16px;margin:10px 0 0}
 .li b{background:#fff;color:#0A66C2;border-radius:4px;font-size:14px;line-height:1;padding:3px 4px}.li.sans{background:var(--soft);color:var(--muted);font-weight:500;font-size:14px}
-/* la pile de Tristan */
+/* la pile de Xavier */
 .pile-tete{display:flex;justify-content:space-between;font-size:14px;margin:0 2px 8px}
 .pile{position:relative;height:calc(100svh - 262px - var(--safe-t) - var(--safe-b));min-height:400px}
 .carte-src{position:absolute;inset:0;background:var(--panel);border-radius:24px;box-shadow:0 6px 22px #1e2a2e1f;display:flex;flex-direction:column;touch-action:pan-y;user-select:none;-webkit-user-select:none;overflow:hidden}

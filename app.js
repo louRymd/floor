@@ -103,7 +103,7 @@ Object.assign(pages,{
       ${ex.note?`<p class="texte" style="margin:8px 0 0">« ${esc(ex.note)} »</p>`:''}</div>
       ${OUVERTS.includes(p.statut)?`<h2>Chez le client</h2><div class="liste">${(ex.candidats||[]).map(c=>`<button class="ligne" data-rdv="${p.id}|${esc(c.id)}"><span class="t"><span class="n">${esc(c.nom)}</span><span class="s">${c.date?dateFr(c.date):''}${c.heure?' · '+esc(c.heure):''}${c.etape?' · '+esc(c.etape):''}</span></span>${tag(c.statut,coulStatut(c.statut))}</button>`).join('')}<button class="ligne" data-rdv="${p.id}|"><span class="t"><span class="n" style="color:var(--accent)">+ Ajouter un candidat chez le client</span></span></button></div>
       <div class="actions"><button class="btn sec" data-pnote="${p.id}">${ex.note?'Modifier':'Écrire'} la note du poste</button></div>`:''}
-      ${atr?`<a class="carte" style="display:block" href="#sourcing/${p.id}">${atr} profil(s) à trier avec Tristan ›</a>`:''}
+      ${atr?`<a class="carte" style="display:block" href="#sourcing/${p.id}">${atr} profil(s) à trier avec Xavier ›</a>`:''}
       ${groupes.map(([e,l])=>`<h2>${esc(e)} · ${l.length}</h2><div class="liste">${l.map(ligneCand).join('')}</div>`).join('')||'<p class="vide">Aucun candidat en cours en ligne pour ce poste.</p>'}
       ${p.brief?`<details><summary>Brief du poste</summary><div class="carte texte">${esc(p.brief)}</div></details>`:''}`;
   },

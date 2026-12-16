@@ -1,7 +1,7 @@
-// L'équipe de Lou sur le téléphone : Octave, Apolline, Tristan, Xavier, Carla (16/12/2026).
+// L'équipe de Lou sur le téléphone : Octave, Apolline, Xavier, Tristan, Carla (16/12/2026).
 // Lit le réglage « equipe » envoyé par le Mac ; chaque geste part dans « changements » (type « equipe »).
 // Un envoi (invitation, réponse) ne part que sur un bouton, jamais en glissant.
-const PERSOS={octave:['Octave','#2a2f36'],apolline:['Apolline','#8a6a3c'],tristan:['Tristan','#2f5d62'],xavier:['Xavier','#24365a'],carla:['Carla','#4a5f3c']};
+const PERSOS={octave:['Octave','#2a2f36'],apolline:['Apolline','#8a6a3c'],tristan:['Xavier','#2f5d62'],xavier:['Tristan','#24365a'],carla:['Carla','#4a5f3c']};
 const EQ=q=>(S.kv.equipe||{})[q]||{};
 const plur=(n,s,p)=>n+' '+(n>1?(p||s+'s'):s);
 const portrait=q=>`<img src="img/p-${q}.webp" alt="" draggable="false">`;
@@ -14,7 +14,7 @@ const boutonIn=(u,classe)=>{const l=lienIn(u);return l?`<a class="${classe||'li'
 const dejaFait=cle=>{const l=S.attente.filter(a=>a.type==='equipe'&&a.valeur?.cle===cle).pop();return l&&!l.valeur.defait?l.valeur:null};
 const geste=(v,local)=>changer('equipe',null,v,local);
 
-// ---------- Tristan : la pile ----------
+// ---------- Xavier : la pile ----------
 const PASSE=new Set(); // « plus tard » d'une personne pas encore dans l'outil : seulement pour cette visite
 function profilsTri(pid,tard){
   const L=[],vus=new Set(EQ('tristan').tranches||[]),C=new Map(S.candidats.map(c=>[c.id,c]));
@@ -34,7 +34,7 @@ function carteTri(x,dessous){
   const c=x.c||{},pr=x.preuves||[],mq=x.manque||[];
   const parcours=c.parcours||(x.postes||[]).map(j=>`${j.t||''}${j.e?', '+j.e:''}${j.d||j.f?` (${j.d||'?'} à ${j.f||'?'})`:''}`).join('\n');
   return `<article class="carte-src" data-cle="${esc(x.cle)}">
-    <header style="background:${PERSOS.tristan[1]}"><p><b>Tristan</b>${esc(motTristan(x))}</p>${portrait('tristan')}</header>
+    <header style="background:${PERSOS.tristan[1]}"><p><b>Xavier</b>${esc(motTristan(x))}</p>${portrait('tristan')}</header>
     <span class="tampon oui-t">OUI</span><span class="tampon non-t">NON</span>
     <div class="cs-id"><h3>${esc(x.nom)}</h3><p class="cs-poste">${esc(x.titre||'')||'&nbsp;'}</p><p class="cs-ville">${esc([x.ville,c.annees_exp?plur(+c.annees_exp,'an')+' d\'expérience':''].filter(Boolean).join(' · '))}</p>
       ${boutonIn(x.lien)}</div>
@@ -50,7 +50,7 @@ function carteTri(x,dessous){
 pages.sourcing=async pid=>{
   const tard=String(pid||'').endsWith('t');pid=parseInt(pid)||null;
   if(!pid){location.replace('#aujourdhui/tristan');return ''}
-  const p=poste(pid);titre(p?(tard?'Plus tard · ':'')+titreP(p):'Tristan',true);
+  const p=poste(pid);titre(p?(tard?'Plus tard · ':'')+titreP(p):'Xavier',true);
   if(PILE.pid!==pid||PILE.tard!==tard)PILE={pid,tard,fait:[]};
   const nt=aTrier(true).filter(c=>c.poste_id==pid).length;
   return `<p class="pile-tete"><b id="pilecompte"></b>${tard?`<a href="#sourcing/${pid}">Retour à la pile</a>`:nt?`<a href="#sourcing/${pid}t">${nt} mis de côté ›</a>`:''}</p>
@@ -105,8 +105,8 @@ async function annulerPile(){
   }catch{PILE.fait.push(d)}
 }
 function pourquoi(x){
-  feuille(`<form id="fpq"><h3>Pourquoi non à ${esc(x.nom)} ?</h3><p class="petit">Tristan s'en sert pour son prochain tri.</p><textarea id="pqt" required placeholder="Trop loin, pas assez de management…"></textarea><div class="actions"><button class="btn">Lui dire</button><button type="button" class="btn sec" data-ferme>Fermer</button></div></form>`);
-  $('#fpq').onsubmit=async e=>{e.preventDefault();const raison=$('#pqt').value.trim();if(!raison)return;try{await geste({agent:'tristan',action:'avis',cle:x.cle,poste:x.poste,slug:x.slug,lou:'non',raison});$('#feuille').close();toast('Tristan a noté')}catch{}};
+  feuille(`<form id="fpq"><h3>Pourquoi non à ${esc(x.nom)} ?</h3><p class="petit">Xavier s'en sert pour son prochain tri.</p><textarea id="pqt" required placeholder="Trop loin, pas assez de management…"></textarea><div class="actions"><button class="btn">Lui dire</button><button type="button" class="btn sec" data-ferme>Fermer</button></div></form>`);
+  $('#fpq').onsubmit=async e=>{e.preventDefault();const raison=$('#pqt').value.trim();if(!raison)return;try{await geste({agent:'tristan',action:'avis',cle:x.cle,poste:x.poste,slug:x.slug,lou:'non',raison});$('#feuille').close();toast('Xavier a noté')}catch{}};
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pile]');if(!b||b.disabled)return;b.dataset.pile==='annuler'?annulerPile():decider(b.dataset.pile)});
 
@@ -211,7 +211,7 @@ async function gesteR(a){
   }catch{OCR=false;k.style.transform='';k.style.opacity=1}
 }
 
-// ---------- Xavier : un poste, un choix (droite = on continue, gauche = pas cette fois) ----------
+// ---------- Tristan : un poste, un choix (droite = on continue, gauche = pas cette fois) ----------
 const MOT_S={continuer:'On continue',boost:'Coup de boost',sauter:'Pas cette fois',arreter:'En pause',reprendre:'Repris'};
 let PX={seul:null,fait:[]},OCX=false;
 pages.regler=async id=>{PX={seul:+id||null,fait:PX.fait};titre('Sourcing '+quandS()+' à 10h',true);return `<p class="pile-tete"><b id="pilecompte"></b></p><div class="pile mini" id="pile"></div><div id="btsx"></div>`};
@@ -219,7 +219,7 @@ const resteX=()=>PX.seul?[poste(PX.seul)].filter(Boolean):aRegler();
 function carteX(p){
   const {c,pour}=choixSourcing(),H=S.kv.sourcing_choix||{},j=Object.keys(H).filter(d=>d<pour&&H[d][p.id]).sort().pop(),x=(EQ('xavier').postes||[]).find(y=>y.id==p.id),t=profilsTri(p.id,false).length,ch=((S.kv.suivi?.extras||{})[p.id]?.candidats||[]).filter(y=>!['Placé','Arrêté'].includes(y.statut)).length;
   const L=[[ch,'chez le client'],[t,plurT(t,'profil à trier','profils à trier')],[x?.a_lire||0,'parcours à lire']];
-  return `<article class="carte-src" data-cle="${p.id}"><header style="background:${PERSOS.xavier[1]}"><p><b>Xavier</b>${c[p.id]?'Tu avais dit « '+MOT_S[c[p.id]].toLowerCase()+' ». Tu changes ?':'Celui-là, j\'en fais quoi ?'}</p>${portrait('xavier')}</header>
+  return `<article class="carte-src" data-cle="${p.id}"><header style="background:${PERSOS.xavier[1]}"><p><b>Tristan</b>${c[p.id]?'Tu avais dit « '+MOT_S[c[p.id]].toLowerCase()+' ». Tu changes ?':'Celui-là, j\'en fais quoi ?'}</p>${portrait('xavier')}</header>
     <span class="tampon oui-t">ON CONTINUE</span><span class="tampon non-t">PAS CETTE FOIS</span>
     <div class="cs-corps"><h3>${esc(titreP(p))}</h3><p class="cs-ville">${esc([clientCourt(p),lieuP(p)].filter(Boolean).join(' · '))}</p>
       <div class="trio">${L.map(([n,l])=>`<div><b>${n.toLocaleString('fr-FR')}</b><small>${l}</small></div>`).join('')}</div>
@@ -307,7 +307,7 @@ function corpsPerso(q){
       ${boutonRappel()}
       ${faits.length?`<details ${n?'':'open'}><summary>Tes choix pour ${quandS()} (${faits.length})</summary>${faits.map(p=>`<a class="lg" href="#regler/${p.id}"><span><b>${esc(titreP(p))}</b><small>${esc(clientCourt(p))}</small></span><span class="go">${esc(MOT_S[c[p.id]]||'')}</span></a>`).join('')}</details>`:''}
       ${pause.length?`<details><summary>Postes en pause (${pause.length})</summary>${pause.map(p=>`<div class="lg"><span><b>${esc(titreP(p))}</b><small>${esc(clientCourt(p))}</small></span><button class="lien" data-reprend="${p.id}">Reprendre</button></div>`).join('')}</details>`:''}
-      ${L.length?`<details><summary>Ce que Xavier a déjà lu</summary>${L.map(p=>`<div class="lg"><span><b>${esc(nomP(p.id))}</b><small>${plur(p.lus,'parcours lu','parcours lus')} · ${p.gardes} gardés</small></span><span class="nb">${p.a_lire.toLocaleString('fr-FR')}<small>à lire</small></span></div>`).join('')}</details>`:''}`;
+      ${L.length?`<details><summary>Ce que Tristan a déjà lu</summary>${L.map(p=>`<div class="lg"><span><b>${esc(nomP(p.id))}</b><small>${plur(p.lus,'parcours lu','parcours lus')} · ${p.gardes} gardés</small></span><span class="nb">${p.a_lire.toLocaleString('fr-FR')}<small>à lire</small></span></div>`).join('')}</details>`:''}`;
   }
   const L=(EQ('carla').postes||[]).filter(p=>p.entreprises).sort((a,b)=>b.entreprises-a.entreprises);
   const E=entreEux();
