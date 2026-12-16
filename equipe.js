@@ -370,20 +370,20 @@ function ouvrirMicro(){
   feuille(`<h3>À toute l'équipe</h3><div class="ronde">${Object.keys(PERSOS).map(k=>visage(k)).join('')}</div><p class="petit" style="text-align:center">Dis ce que tu veux, celui qu'il faut le prend.</p>
     <div class="fil" id="filtous"></div>
     <form id="ftous"><textarea id="ptous" rows="3" required aria-label="Ton message à l'équipe" placeholder="Les profils de Lyon sont trop loin pour Grenoble…">${esc(garde)}</textarea><p class="petit" id="aide"></p>
-      <div class="actions">${Dictee&&localStorage.floor_dictee!=='non'?'<button type="button" class="btn sec" id="dicter">Dicter</button>':''}<button class="btn">Envoyer</button></div></form><p style="text-align:center;margin:4px 0 0"><button class="lien" data-ferme>Fermer</button></p>`);
+      <div class="actions">${Dictee?'<button type="button" class="btn sec" id="dicter">Dicter</button>':''}<button class="btn">Envoyer</button></div></form><p style="text-align:center;margin:4px 0 0"><button class="lien" data-ferme>Fermer</button></p>`);
   $('#ptous').oninput=e=>ouvrirMicro.brouillon=e.target.value;
   $('#ftous').onsubmit=async e=>{e.preventDefault();const t=$('#ptous').value.trim(),b=e.target.querySelector('.btn:not(.sec)');if(!t||b.disabled)return;b.disabled=true;arreterEcoute();
     try{const ref=uid();await geste({agent:'tous',action:'tous',texte:t,ref});ouvrirMicro.brouillon='';if($('#ptous'))$('#ptous').value='';$('#toast').hidden=true;majTous()}catch{}b.disabled=false};
   majTous();suivre();
-  if($('#dicter'))ecouter();else aideClavier();
+  if($('#dicter')&&localStorage.floor_dictee!=='non')ecouter();else aideClavier();
 }
 function aideClavier(){const a=$('#aide');if(a)a.textContent='Pour dicter, touche le micro de ton clavier.';$('#ptous')?.focus()}
 function arreterEcoute(){const r=ECOUTE;ECOUTE=null;if(r)try{r.stop()}catch{}const b=$('#dicter');if(b){b.textContent='Dicter';b.classList.remove('ecoute')}}
 function ecouter(){
   if(ECOUTE)return arreterEcoute();
   const z=$('#ptous'),avant=z.value.trim(),r=new Dictee();r.lang='fr-FR';r.interimResults=true;r.continuous=true;
-  const rate=()=>{localStorage.floor_dictee='non';arreterEcoute();$('#dicter')?.remove();aideClavier()};
-  r.onresult=e=>{if(ECOUTE!==r||!$('#ptous'))return;z.value=[avant,[...e.results].map(x=>x[0].transcript.trim()).join(' ')].filter(Boolean).join(' ');ouvrirMicro.brouillon=z.value};
+  const rate=()=>{localStorage.floor_dictee='non';arreterEcoute();aideClavier();const a=$('#aide');if(a)a.textContent='Le micro de l\'appli est refusé sur ce téléphone. Celui de ton clavier marche quand même.'};
+  r.onresult=e=>{if(ECOUTE!==r||!$('#ptous'))return;delete localStorage.floor_dictee;z.value=[avant,[...e.results].map(x=>x[0].transcript.trim()).join(' ')].filter(Boolean).join(' ');ouvrirMicro.brouillon=z.value};
   r.onerror=e=>{if(['no-speech','aborted'].includes(e.error))return;if(e.error==='network'){arreterEcoute();return aideClavier()}rate()};
   r.onend=()=>{if(ECOUTE===r)arreterEcoute()};
   try{r.start();ECOUTE=r;const b=$('#dicter');b.textContent='J\'écoute… stop';b.classList.add('ecoute');$('#aide').textContent=''}catch{rate()}
