@@ -17,7 +17,6 @@ button,input,select,textarea{font:inherit;color:inherit}
 #etat{font-size:12px;color:var(--muted)}
 #loupe{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--panel);box-shadow:var(--ombre);color:var(--ink)}
 #loupe svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:2}
-body.accueil #titre{visibility:hidden}
 main{padding:4px 16px calc(100px + var(--safe-b));max-width:760px;margin:0 auto}
 
 /* barre du bas avec le + au milieu */
@@ -27,8 +26,6 @@ main{padding:4px 16px calc(100px + var(--safe-b));max-width:760px;margin:0 auto}
 #bas a.on{color:var(--ink);font-weight:600}
 #bas a.on svg{stroke:var(--accent)}
 #plus{width:36px;height:36px;border-radius:50%;border:0;background:var(--panel);box-shadow:var(--ombre);font-size:24px;font-weight:400;line-height:1;cursor:pointer;padding:0 0 3px}
-#mic{flex:none;width:58px;height:58px;margin:-20px 6px 0;border-radius:50%;border:0;background:var(--accent);display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 14px #02495955}
-#mic svg{width:25px;height:25px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round}
 
 /* titres */
 h2{font-size:18px;font-weight:600;color:var(--ink);margin:24px 2px 10px;letter-spacing:-.01em;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
@@ -248,3 +245,20 @@ div.lg{cursor:default}.lg>span:first-child{flex:1;min-width:0}.lg b{display:bloc
 .fil{display:flex;flex-direction:column;gap:8px;max-height:26vh;overflow:auto;margin:10px 0}
 .lui,.moi{border-radius:16px;padding:10px 13px;max-width:88%;font-size:15px;white-space:pre-line;overflow-wrap:anywhere}.lui{background:var(--soft);align-self:flex-start}.lui b{display:block;font-size:13px}.lui i{color:var(--muted)}.moi{background:var(--accent);color:#fff;align-self:flex-end}
 #feuille #parole{min-height:64px}
+/* postes : où en est chacun */
+.cposte{display:block;color:inherit}.cposte>b{font-weight:600}.cposte>.petit{display:block}.cposte .tag{float:right}.cposte .pip{margin-top:10px}.ou{display:block;font-size:13px;margin-top:6px;color:var(--ink)}
+/* trésorerie */
+.caisse{background:var(--accent);color:#fff;border-radius:24px;padding:20px;margin:4px 0 10px}
+.caisse>span{font-size:14px;opacity:.85}.caisse strong{display:block;font-size:40px;line-height:1.1;font-weight:700;letter-spacing:-.03em;margin:2px 0 18px}.caisse p{margin:8px 0 0;font-size:14px;opacity:.9}
+.jauge{height:8px;border-radius:4px;background:#ffffff2e;overflow:hidden}.jauge i{display:block;height:100%;border-radius:4px;background:var(--peche)}
+.etats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.etats button{border:0;background:var(--panel);box-shadow:var(--ombre);border-radius:16px;padding:12px 10px;text-align:left;cursor:pointer;min-height:48px;color:var(--ink)}
+.etats span{display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}.etats span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c);flex:none}
+.etats b{display:block;font-size:17px;font-weight:700;letter-spacing:-.02em;margin-top:6px;white-space:nowrap}.etats small{font-size:12px;color:var(--muted)}
+.etats [aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--c)}#feuille .etats [aria-pressed=true]{font-weight:600}#feuille .etats button{background:var(--bg)}
+.net{margin:12px 2px 0}.net b{color:var(--ink)}
+.rec{display:flex;gap:12px;width:100%;border:0;border-top:1px solid var(--line);background:none;padding:13px 16px;text-align:left;cursor:pointer;color:inherit}.rec:first-child{border-top:0}
+.rec>span:first-child{flex:1;min-width:0}.rec b{display:block;font-weight:600}.rec small{display:block;font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rec .mt{text-align:right;flex:none}
+.tard,.rec small.tard{color:var(--bad)}h2.tard small{color:inherit}
+#feuille .gros{font-size:32px;font-weight:700;letter-spacing:-.03em;margin:-6px 0 10px}#feuille .plat{box-shadow:none}#feuille .plat .champ{padding:9px 0}#feuille .plat label{margin:0}
+.chiffres .tag{white-space:normal;overflow-wrap:anywhere;border-radius:12px}

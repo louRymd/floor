@@ -226,7 +226,6 @@ document.addEventListener('click',async e=>{
   if(c('[data-ferme]'))return $('#feuille').close();
   if(b=c('[data-perso]')){blocEquipe.q=b.dataset.perso;const h='#aujourdhui';if(location.hash&&location.hash!==h)history.replaceState(null,'',h);afficher.garde=true;return afficher()}
   if(b=c('[data-parle]'))return parler(b.dataset.parle,b.dataset.poste);
-  if(c('#mic'))return parler(blocEquipe.q||'octave');
   if(b=c('[data-msg]'))return ouvrirMsg(b.dataset.msg);
   if(b=c('[data-a]'))return gesteMsg(b.dataset.a,b);
   if(b=c('[data-souv]'))return ouvrirSouv(b.dataset.souv);

@@ -65,65 +65,48 @@ async function changer(type,cible_id,valeur,local){
   }catch(e){console.error(e);toast('Pas enregistré : vérifie le réseau et réessaie');throw e}
 }
 
+// Ce qui attend Lou en dehors de l'équipe : chaque personne une seule fois, avec le geste à faire
+function aFaire(){
+  const ex=S.kv.suivi?.extras||{},a=auj(),jour=d=>Math.round((new Date(d+'T12:00')-new Date(a+'T12:00'))/864e5);
+  const chez=postesOuverts().flatMap(p=>(ex[p.id]?.candidats||[]).filter(c=>!['Placé','Arrêté'].includes(c.statut)).map(c=>{
+    const venir=c.date&&c.date>=a&&c.statut!=='Décision',passe=['Entretien','2e entretien'].includes(c.statut)&&!venir,j=venir?jour(c.date):null;
+    const [k,go,s]=c.statut==='Décision'?[2,'Relancer','Attend la décision']:venir?[j<=1?0:3,j===0?'Aujourd\'hui':j===1?'Demain':new Date(c.date+'T12:00').toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'}),c.statut+(c.heure?' à '+c.heure:'')]
+      :c.statut==='Entretien à caler'||passe?[1,'Caler',passe?'Entretien passé ou sans date':'Entretien à caler']:[4,'Voir',c.statut||''];
+    return{k,go,urg:k<=1,t:c.nom,s:s+' · '+clientCourt(p),tri:c.date||'9',attr:`data-rdv="${p.id}|${esc(c.id)}"`}})).sort((x,y)=>x.k-y.k||x.tri.localeCompare(y.tri));
+  const lib={'A répondu':['A répondu','Répondre'],'À appeler':['À appeler','Appeler'],'Brouillon prêt':['Brouillon prêt','Envoyer']};
+  const attente=S.candidats.filter(c=>A_TRAITER.includes(c.suivi)&&c.base!=='tri'&&c.etape!=='Out'&&OUVERTS.includes(poste(c.poste_id)?.statut))
+    .map(c=>({id:c.id,t:nomC(c),s:lib[c.suivi][0]+(c.dernier_contact?' le '+dateFr(String(c.dernier_contact).slice(0,10)):'')+' · '+titreP(poste(c.poste_id)),go:lib[c.suivi][1],urg:c.suivi==='A répondu',attr:`data-cand="${c.id}"`}))
+    .sort((x,y)=>y.urg-x.urg);
+  const todos=S.todos.filter(t=>!t.fait).sort((x,y)=>(x.rang??999)-(y.rang??999)||String(x.echeance||'9').localeCompare(String(y.echeance||'9')));
+  return{chez,attente,todos};
+}
+
 // ---------- pages ----------
 Object.assign(pages,{
-  async aujourdhui(quel){
-    titre('Aujourd\'hui');
-    const ex=S.kv.suivi?.extras||{},rdv=[],ouverts=postesOuverts();
-    for(const p of ouverts)for(const c of (ex[p.id]?.candidats||[]))rdv.push({...c,p});
-    const a=auj(),prochains=rdv.filter(c=>c.date&&c.date>=a&&!['Placé','Arrêté','Décision'].includes(c.statut)).sort((x,y)=>(x.date+(x.heure||'')).localeCompare(y.date+(y.heure||'')));
-    const acaler=rdv.filter(c=>c.statut==='Entretien à caler'||(['Entretien','2e entretien'].includes(c.statut)&&(!c.date||c.date<a)));
-    const decision=rdv.filter(c=>c.statut==='Décision');
-    const chez=rdv.filter(c=>!['Placé','Arrêté'].includes(c.statut)).sort((x,y)=>{const k=c=>c.date&&c.date>=a?'0'+c.date+(c.heure||''):c.statut==='Décision'?'1':c.statut==='Entretien à caler'?'2':'3';return k(x).localeCompare(k(y))});
-    const traiter=S.candidats.filter(c=>A_TRAITER.includes(c.suivi)&&c.base!=='tri'&&c.etape!=='Out'&&OUVERTS.includes(poste(c.poste_id)?.statut));
-    const todos=S.todos.filter(t=>!t.fait).sort((x,y)=>(x.rang??999)-(y.rang??999)||String(x.echeance||'9').localeCompare(String(y.echeance||'9')));
-    const faits=S.todos.filter(t=>t.fait).sort((x,y)=>String(y.fait_le).localeCompare(String(x.fait_le))).slice(0,5);
-    const quand=c=>{const d=new Date(c.date+'T12:00'),j=Math.round((d-new Date(a+'T12:00'))/864e5);return (j===0?'Aujourd\'hui':j===1?'Demain':d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'short'}))+(c.heure?' · '+c.heure:'')};
-    const h=prochains[0],ficheH=h?relier({pid:h.p.id,cid:h.id}).fiche:null,telH=(ficheH?.telephone||'').replace(/[^\d+]/g,'');
-    const actions=[
-      ...acaler.map(c=>({av:c.nom,t:c.nom,s:(c.statut==='Entretien à caler'?'Entretien à caler':'Entretien à recaler')+' · '+clientCourt(c.p),go:'Caler',urg:1,attr:`data-rdv="${c.p.id}|${esc(c.id)}"`})),
-      ...decision.map(c=>({av:c.nom,t:c.nom,s:'Attend la décision · '+clientCourt(c.p),go:'Relancer',attr:`data-rdv="${c.p.id}|${esc(c.id)}"`}))];
-    const lib={'A répondu':['A répondu à ton message','Répondre'],'À appeler':['À appeler','Appeler'],'Brouillon prêt':['Brouillon prêt à envoyer','Envoyer']};
-    const depuis=c=>c.dernier_contact?' le '+dateFr(String(c.dernier_contact).slice(0,10)):'';
-    const attente=traiter.map(c=>({id:c.id,av:nomC(c),t:nomC(c),s:lib[c.suivi][0]+depuis(c)+' · '+titreP(poste(c.poste_id)),go:lib[c.suivi][1],urg:c.suivi==='A répondu',attr:`data-cand="${c.id}"`,k:c.suivi}))
-      .sort((x,y)=>(x.k==='A répondu'?0:1)-(y.k==='A répondu'?0:1));
-    const ligneA=x=>`<button class="ligne" ${x.attr}><span class="av">${esc(initiales(x.av))}</span><span class="t"><span class="n">${esc(x.t)}</span><span class="s">${esc(x.s)||'&nbsp;'}</span></span><span class="go ${x.urg?'urg':''}">${esc(x.go)}</span></button>`;
-    const nb=actions.length+todos.length+attente.length;
-    const etapeMax=p=>{const cs=S.candidats.filter(c=>c.poste_id==p.id&&c.base!=='tri'),ch=(ex[p.id]?.candidats||[]).filter(c=>c.statut!=='Arrêté');
-      if(ch.some(c=>c.statut==='Décision'))return[5,'décision en attente'];if(ch.some(c=>/ntretien/.test(c.statut)))return[4,ch.length+' chez le client'];
-      if(ch.length||cs.some(c=>c.etape==='Présenté'))return[3,(ch.length||cs.filter(c=>c.etape==='Présenté').length)+' présenté(s)'];
-      if(cs.some(c=>c.etape==='RDV'))return[2,cs.filter(c=>c.etape==='RDV').length+' en RDV'];if(cs.some(c=>c.etape==='Contacté'))return[1,cs.filter(c=>c.etape==='Contacté').length+' contacté(s)'];return[0,'à lancer']};
-    return `
-    ${blocEquipe(quel)}
-    ${chez.length?`<h2>Chez le client <small>${chez.length}</small></h2>
-    <div class="pods">${chez.map(c=>{const j=c.date&&c.date>=a?Math.round((new Date(c.date+'T12:00')-new Date(a+'T12:00'))/864e5):null;
-      const bas=j===null?({'Entretien à caler':'à caler','Décision':'décision attendue','Présenté':'présenté'}[c.statut]||String(c.statut||'').toLowerCase()):(j===0?'Aujourd\'hui':j===1?'Demain':new Date(c.date+'T12:00').toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'}))+(c.heure?' · '+c.heure:'');
-      return `<button class="pod ${j!==null&&j<=1?'proche':''} ${j===null?'sans':''}" data-rdv="${c.p.id}|${esc(c.id)}"><span class="rond">${esc(initiales(c.nom))}</span><b>${esc(String(c.nom).split(' ')[0])}</b><span class="pp">${esc(titreP(c.p))}</span><span class="pd">${esc(bas)}</span></button>`}).join('')}</div>`:''}
-    <h2>À faire <small>toucher pour agir</small></h2>
-    ${actions.length?`<div class="liste">${actions.map(ligneA).join('')}</div>`:'<p class="vide">Aucun entretien à caler.</p>'}
-    ${attente.length?`<h2>Candidats qui attendent <small>${attente.length}</small></h2><p class="petit" style="margin:-4px 2px 10px">Glisse une ligne sur le côté si tu n'as rien à faire avec.</p>
-      <div class="liste" id="attente">${attente.map((x,i)=>ligneA(x).replace('<button class="ligne"',`<button class="ligne glisse" data-glisse="${x.id}"${i>=8?' hidden':''}`)).join('')}</div>
-      ${attente.length>8?`<button class="btn sec" style="width:100%" id="voirtout">Voir les ${attente.length-8} autres</button>`:''}`:''}
+  async aujourdhui(quel){titre('L\'équipe');return blocEquipe(quel)},
+  async afaire(){
+    titre('À faire');
+    const {chez,attente,todos}=aFaire(),faits=S.todos.filter(t=>t.fait).sort((x,y)=>String(y.fait_le).localeCompare(String(x.fait_le))).slice(0,5);
+    const ligneA=x=>`<button class="ligne" ${x.attr}><span class="av">${esc(initiales(x.t))}</span><span class="t"><span class="n">${esc(x.t)}</span><span class="s">${esc(x.s)||'&nbsp;'}</span></span><span class="go ${x.urg?'urg':''}">${esc(x.go)}</span></button>`;
+    return `<h2>Chez le client <small>${chez.length||''}</small></h2>
+    ${chez.length?`<div class="liste">${chez.map(ligneA).join('')}</div>`:'<p class="vide">Personne chez un client en ce moment.</p>'}
+    ${attente.length?`<h2>Ils attendent ta réponse <small>${attente.length}</small></h2><p class="petit" style="margin:-4px 2px 10px">Glisse une ligne sur le côté si tu n'as rien à faire avec.</p>
+      <div class="liste" id="attente">${attente.map((x,i)=>ligneA(x).replace('<button class="ligne"',`<button class="ligne glisse" data-glisse="${x.id}"${i>=5?' hidden':''}`)).join('')}</div>
+      ${attente.length>5?`<button class="btn sec" style="width:100%" id="voirtout">Voir les ${attente.length-5} autres</button>`:''}`:''}
     <h2>Mes tâches <small>${todos.length||''}</small></h2>
-    <div class="liste" id="todos">
-      ${todos.map(ligneTodo).join('')}
-      <form class="ajout" id="ajtodo"><input id="ttexte" placeholder="Nouvelle tâche" aria-label="Nouvelle tâche" required><button class="btn">Ajouter</button></form>
-    </div>
+    ${todos.length?`<div class="liste" id="todos">${todos.map(ligneTodo).join('')}</div>`:'<p class="vide">Aucune tâche. Touche + en haut pour en noter une.</p>'}
     ${faits.length?`<details><summary>Faites récemment</summary><div class="liste">${faits.map(ligneTodo).join('')}</div></details>`:''}
-    <h2>Postes ouverts <small><a href="#postes">tout voir</a></small></h2>
-    <div class="defile">${ouverts.filter(p=>!p.masque).map(p=>{const [n,txt]=etapeMax(p);return `<a class="pc" href="#poste/${p.id}"><b>${esc(titreP(p))}</b><em>${esc(clientCourt(p))}</em><div class="pip">${[1,2,3,4,5].map(k=>`<i class="${k<=n?'f':''}"></i>`).join('')}</div><div class="n">${esc(txt)}</div></a>`}).join('')}</div>
     <p class="petit" style="text-align:center;margin-top:28px"><button class="lien" id="sortir">Se déconnecter</button></p>`;
   },
   async postes(){
     titre('Postes');
     const ps=postesOuverts().filter(p=>!p.masque),ex=S.kv.suivi?.extras||{};
     const autres=postesOuverts().filter(p=>p.masque);
-    const carte=p=>{const cs=S.candidats.filter(c=>c.poste_id==p.id&&c.base!=='tri'),n=e=>cs.filter(c=>c.etape===e).length;
-      const chez=(ex[p.id]?.candidats||[]).filter(c=>!['Arrêté'].includes(c.statut)).length;
-      return `<a class="carte" style="display:block;color:inherit" href="#poste/${p.id}"><div style="display:flex;gap:8px;align-items:center"><b style="flex:1">${esc(titreP(p))}</b>${p.statut==='En pause'?tag('En pause','gris'):''}</div>
-      <div class="petit">${esc(clientCourt(p))}${lieuP(p)?' · '+esc(lieuP(p)):''}</div>
-      ${ex[p.id]?.note?`<div class="petit" style="margin-top:4px">« ${esc(ex[p.id].note)} »</div>`:''}
-      <div class="chiffres">${chez?tag(chez+' chez le client','ok'):''}${n('Présenté')?tag(n('Présenté')+' présenté(s)','ok'):''}${n('RDV')?tag(n('RDV')+' RDV','ok'):''}${n('Contacté')?tag(n('Contacté')+' contacté(s)'):''}${n('À contacter')?tag(n('À contacter')+' à contacter','gris'):''}</div></a>`};
+    const ou=p=>{const n=e=>S.candidats.filter(c=>c.poste_id==p.id&&c.base!=='tri'&&c.etape===e).length,ch=(ex[p.id]?.candidats||[]).filter(c=>c.statut!=='Arrêté'),pl=(x,m)=>x+' '+m+(x>1?'s':'');
+      if(ch.some(c=>c.statut==='Décision'))return[5,'Décision attendue'];if(ch.length)return[4,ch.length+' chez le client'];
+      if(n('Présenté'))return[3,pl(n('Présenté'),'présenté')];if(n('RDV'))return[2,n('RDV')+' en rendez-vous'];if(n('Contacté'))return[1,pl(n('Contacté'),'contacté')];return[0,'Personne contacté pour l\'instant']};
+    const carte=p=>{const [k,t]=ou(p);return `<a class="carte cposte" href="#poste/${p.id}"><b>${esc(titreP(p))}</b>${p.statut==='En pause'?tag('En pause','gris'):''}
+      <span class="petit">${esc(clientCourt(p))}${lieuP(p)?' · '+esc(lieuP(p)):''}</span><span class="pip">${[1,2,3,4,5].map(i=>`<i class="${i<=k?'f':''}"></i>`).join('')}</span><span class="ou">${esc(t)}</span></a>`};
     return ps.map(carte).join('')+(autres.length?`<details><summary>Autres postes ouverts (${autres.length})</summary>${autres.map(carte).join('')}</details>`:'')
       +`<details><summary>Postes fermés et pourvus</summary><div class="liste">${S.postes.filter(p=>!OUVERTS.includes(p.statut)).map(p=>`<a class="ligne" href="#poste/${p.id}"><span class="t"><span class="n">${esc(p.titre)}</span><span class="s">${esc(clientCourt(p))}</span></span>${tag(p.statut,'gris')}</a>`).join('')}</div></details>`;
   },
@@ -393,29 +376,43 @@ document.addEventListener('change',async e=>{
 const eur=n=>(+n||0).toLocaleString('fr-FR',{maximumFractionDigits:0})+' €';
 const ST_R=['À facturer','Facturé','Encaissé'];
 const statutR=r=>r.statut==='Encaissé'?'Encaissé':(r.statut==='Facturé'&&!(r.facture&&r.facture>auj()))?'Facturé':'À facturer';
+const COUL_R={'À facturer':'var(--or)','Facturé':'var(--accent)','Encaissé':'var(--ok)'};
+const somme=l=>l.reduce((a,r)=>a+(+r.montant||0),0);
 pages.treso=async()=>{
   titre('Trésorerie');
   const T=S.kv.treso;if(!T||!T.recettes)return'<p class="vide">Pas encore de trésorerie en ligne : elle arrivera au prochain passage du Mac.</p>';
-  const P=T.params||{},Y=new Date().getFullYear(),obj=+((P.objectifs||{})[Y])||0,taux=+P.taux||0;
-  const plY=T.recettes.filter(r=>(r.signature||'').startsWith(Y+'')).reduce((a,r)=>a+(+r.montant||0),0);
-  const attente=T.recettes.filter(r=>r.statut!=='Encaissé'),attT=attente.reduce((a,r)=>a+(+r.montant||0),0);
-  const encY=T.recettes.filter(r=>r.statut==='Encaissé'&&(r.encaisse||r.facture||'').startsWith(Y+'')).reduce((a,r)=>a+(+r.montant||0),0);
-  const ligne=r=>{const st=statutR(r);return `<div class="champ" style="align-items:flex-start"><span class="v"><b>${esc(r.client)}</b> · ${eur(r.montant)}<br><span class="petit">${esc(r.poste||'')}${r.candidat?' · '+esc(r.candidat):''}${r.facture?' · facture '+dateFr(r.facture):''}${st==='Encaissé'&&r.encaisse?' · encaissé le '+dateFr(r.encaisse):''}</span></span>
-    <select data-recette="${esc(r.id)}" aria-label="Statut ${esc(r.client)}" style="flex:none;width:118px">${ST_R.map(x=>`<option ${x===st?'selected':''}>${x}</option>`).join('')}</select></div>`};
-  const tri=(a,b)=>(a.facture||'9').localeCompare(b.facture||'9');
-  return `<div class="carte"><div class="chiffres" style="margin:0;gap:14px;flex-direction:column">
-      <div><b style="font-size:22px">${eur(plY)}</b> <span class="petit">placés en ${Y}${obj?` sur ${eur(obj)} (${Math.round(plY/obj*100)} %)`:''}</span></div>
-      <div><b style="font-size:22px">${eur(attT)}</b> <span class="petit">en attente de paiement</span></div>
-      <div><b style="font-size:18px">${eur(encY)}</b> <span class="petit">encaissés en ${Y} · environ ${eur(encY*(1-taux/100))} après ${taux} % de cotisations</span></div></div></div>
-    <h2>En attente · ${attente.length}</h2><div class="liste">${attente.sort(tri).map(ligne).join('')||'<p class="vide" style="padding:12px">Rien en attente.</p>'}</div>
-    <details><summary>Déjà encaissé</summary><div class="liste">${T.recettes.filter(r=>r.statut==='Encaissé').sort((a,b)=>String(b.encaisse||'').localeCompare(a.encaisse||'')).map(ligne).join('')}</div></details>
-    <p class="petit" style="margin-top:14px">Pour ajouter une recette ou une charge : sur le Mac, onglet Trésorerie.</p>`;
+  const P=T.params||{},Y=String(new Date().getFullYear()),obj=+((P.objectifs||{})[Y])||0,taux=+P.taux||0,a=auj();
+  const par=Object.fromEntries(ST_R.map(x=>[x,T.recettes.filter(r=>statutR(r)===x)])),encD=r=>r.encaisse||r.facture||'';
+  const recevoir=somme(par['À facturer'])+somme(par['Facturé']),place=somme(T.recettes.filter(r=>(r.signature||'').startsWith(Y))),enc=somme(par['Encaissé'].filter(r=>encD(r).startsWith(Y)));
+  const o=pages.treso.o=par[pages.treso.o]?pages.treso.o:'À facturer',fini=o==='Encaissé',retard=r=>o==='À facturer'&&r.facture&&r.facture<=a;
+  const G=[];for(const r of [...par[o]].sort((x,y)=>fini?encD(y).localeCompare(encD(x)):(x.facture||'9').localeCompare(y.facture||'9'))){
+    const d=fini?encD(r):r.facture,k=retard(r)?'À envoyer, date passée':d?new Date(d.slice(0,10)+'T12:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'}):'Sans date';
+    if(G.at(-1)?.[0]!==k)G.push([k,[]]);G.at(-1)[1].push(r)}
+  const ligne=r=>`<button class="rec" data-rec="${esc(r.id)}"><span><b>${esc(r.client)}</b><small>${esc([r.candidat,r.poste].filter(Boolean).join(' · '))||'&nbsp;'}</small></span><span class="mt"><b>${eur(r.montant)}</b><small class="${retard(r)?'tard':''}">${fini?'reçu le '+dateFr(encD(r)):r.facture?(retard(r)?'prévue le ':'le ')+dateFr(r.facture):''}</small></span></button>`;
+  return `<section class="caisse"><span>À recevoir</span><strong>${eur(recevoir)}</strong>
+      ${obj?`<div class="jauge" role="img" aria-label="${Math.round(place/obj*100)} % de l'objectif"><i style="width:${Math.min(100,place/obj*100)}%"></i></div><p>${place>=obj?`Objectif ${Y} dépassé : `:''}${eur(place)} placés${place>=obj?', pour':' sur'} ${eur(obj)}${place>=obj?' visés':` en ${Y}`}</p>`:`<p>${eur(place)} placés en ${Y}</p>`}</section>
+    <div class="etats">${ST_R.map(x=>`<button data-etat="${x}" aria-pressed="${x===o}" style="--c:${COUL_R[x]}"><span>${x}</span><b>${eur(x==='Encaissé'?enc:somme(par[x]))}</b><small>${x==='Encaissé'?'en '+Y:par[x].length?par[x].length+' facture'+(par[x].length>1?'s':''):'rien'}</small></button>`).join('')}</div>
+    ${fini&&taux?`<p class="petit net">Environ <b>${eur(enc*(1-taux/100))}</b> pour toi une fois les ${String(taux).replace('.',',')} % de cotisations payés.</p>`:''}
+    ${G.map(([k,l])=>`<h2 class="${k==='À envoyer, date passée'?'tard':''}">${esc(k[0].toUpperCase()+k.slice(1))} <small>${eur(somme(l))}</small></h2><div class="liste">${l.map(ligne).join('')}</div>`).join('')||`<p class="vide" style="text-align:center;padding:28px 0">${o==='Facturé'?'Aucune facture envoyée en attente de paiement.':'Rien ici.'}</p>`}`;
 };
-document.addEventListener('change',async e=>{
-  const t=e.target;if(!t.dataset.recette)return;
-  const T=S.kv.treso,r=T.recettes.find(x=>x.id===t.dataset.recette),avant=statutR(r),v=t.value;
-  const ch={recette_id:r.id,statut:v,avant};if(v==='Encaissé'&&!r.encaisse)ch.encaisse=auj();if(v==='Facturé'&&!r.facture)ch.facture=auj();
-  try{await changer('treso',null,ch,async()=>{Object.assign(r,ch);delete r.recette_id;delete r.avant;T.maj=new Date().toISOString();T.par='Lou (téléphone)';await DB.majKv('treso',JSON.stringify(T))});afficher.garde=true;afficher()}catch{t.value=avant}
+function feuilleRecette(id){
+  const r=S.kv.treso.recettes.find(x=>x.id===id),st=statutR(r),l=(a,b)=>b?`<div class="champ"><label>${a}</label><span class="v">${esc(b)}</span></div>`:'';
+  feuille(`<h3>${esc(r.client)}</h3><p class="gros">${eur(r.montant)}</p>
+    <div class="liste plat">${l('Candidat',r.candidat)}${l('Poste',r.poste)}${l('Signé le',dateFr(r.signature))}${l('Facture',dateFr(r.facture))}${st==='Encaissé'?l('Reçu le',dateFr(r.encaisse)):''}${l('Note',r.note)}</div>
+    <h4>Où ça en est ?</h4><div class="etats">${ST_R.map(x=>`<button data-recette="${esc(r.id)}" data-st="${x}" aria-pressed="${x===st}" style="--c:${COUL_R[x]}"><span>${x}</span></button>`).join('')}</div>
+    <div class="actions"><button class="btn sec" data-ferme>Fermer</button></div>`);
+}
+async function majRecette(id,v){
+  const T=S.kv.treso,r=T.recettes.find(x=>x.id===id),avant=statutR(r);if(v===avant)return $('#feuille').close();
+  const ch={recette_id:r.id,statut:v,avant};if(v==='Encaissé')ch.encaisse=r.encaisse||auj();else if(r.encaisse)ch.encaisse='';if(v==='Facturé'&&!r.facture)ch.facture=auj();
+  try{await changer('treso',null,ch,async()=>{Object.assign(r,ch);delete r.recette_id;delete r.avant;T.maj=new Date().toISOString();T.par='Lou (téléphone)';await DB.majKv('treso',JSON.stringify(T))});
+    $('#feuille').close();afficher.garde=true;await afficher();
+    toast(statutR(r)===v?`${r.client} : ${v.toLowerCase()}`:`Noté, mais affiché « À facturer » jusqu'au ${dateFr(r.facture)}`)}catch{}
+}
+document.addEventListener('click',e=>{let b;
+  if(b=e.target.closest('[data-etat]')){pages.treso.o=b.dataset.etat;afficher.garde=true;afficher()}
+  else if(b=e.target.closest('[data-rec]'))feuilleRecette(b.dataset.rec);
+  else if(b=e.target.closest('[data-recette]')){b.disabled=true;majRecette(b.dataset.recette,b.dataset.st)}
 });
 
 function ligneCand(c){const p=poste(c.poste_id);return `<button class="ligne" data-cand="${c.id}"><span class="av">${esc(initiales(nomC(c)))}</span><span class="t"><span class="n">${esc(nomC(c))}</span><span class="s">${esc([c.titre,p?clientCourt(p):''].filter(Boolean).join(' · '))||'&nbsp;'}</span></span>${A_TRAITER.includes(c.suivi)?tag(c.suivi,'warn'):tag(c.etape,coulEtape(c.etape))}</button>`}
@@ -481,7 +478,7 @@ async function afficher(){
   const f=pages[nom]?nom:'aujourdhui';
   document.querySelectorAll('#bas a').forEach(a=>a.classList.toggle('on',a.dataset.p===({poste:'postes',c:'',candidats:'',e:'commercial',clients:'commercial',sourcing:'aujourdhui'}[f]??f)));
   try{$('#vue').innerHTML=await pages[f](id)}catch(e){console.error(e);$('#vue').innerHTML='<p class="vide">Impossible de charger. Vérifie le réseau.</p>'}
-  document.body.classList.toggle('accueil',f==='aujourdhui');majBadge();
+  majBadge();
   if(f==='sourcing')dessinerPile();
   if(f==='candidats')remplirListeCand();
   if(!afficher.garde)window.scrollTo(0,0);afficher.garde=false;
@@ -507,19 +504,13 @@ document.addEventListener('change',async e=>{
   }
 });
 document.addEventListener('submit',async e=>{
-  const f=e.target;if(!['ajnote','ajtodo'].includes(f.id))return;
+  const f=e.target;if(f.id!=='ajnote')return;
   e.preventDefault();const bouton=f.querySelector('button');bouton.disabled=true;
   try{
     if(f.id==='ajnote'){
       const texte=$('#ntexte').value.trim();if(!texte)return;
       const tmp=-Date.now(),ligne={id:tmp,candidat_id:f.dataset.cand?+f.dataset.cand:null,entreprise_id:f.dataset.ent?+f.dataset.ent:null,type:'Note',date:local().slice(0,16).replace('T',' '),texte,origine:'Téléphone'};
       await changer('note',ligne.candidat_id||ligne.entreprise_id,{tmp_id:tmp,candidat_id:ligne.candidat_id,entreprise_id:ligne.entreprise_id,texte,date:ligne.date},()=>DB.ajout('activites',ligne));
-      afficher.garde=true;await afficher();
-    }
-    if(f.id==='ajtodo'){
-      const texte=$('#ttexte').value.trim();if(!texte)return;
-      const tmp=-Date.now(),ligne={id:tmp,texte,fait:0,cree:local().slice(0,19).replace('T',' ')};
-      await changer('todo_ajout',null,{tmp_id:tmp,texte},async()=>{await DB.ajout('todos',ligne);S.todos.push(ligne)});
       afficher.garde=true;await afficher();
     }
   }catch{}finally{bouton.disabled=false}
