@@ -40,7 +40,7 @@ async function charger(){
   const [postes,candidats,entreprises,contacts,todos,kv,attente,offres,sequences]=await Promise.all([
     DB.tout('postes'),DB.tout('candidats','maj'),DB.tout('entreprises'),DB.tout('contacts'),DB.tout('todos'),DB.tout('kv'),
     DB.tout('changements','id').catch(()=>[]),DB.tout('offres').catch(()=>[]),DB.tout('sequences').catch(()=>[])]);
-  S={postes,candidats,entreprises,contacts,todos,offres,sequences,attente:attente.filter(c=>!c.applique),kv:{}};
+  S={postes,candidats,entreprises,contacts,todos,offres,sequences,attente:attente.filter(c=>!c.applique).sort((a,b)=>a.id-b.id),refus:lireRefus(attente),kv:{}};
   for(const k of kv){try{S.kv[k.cle]=JSON.parse(k.valeur)}catch{S.kv[k.cle]={}}}
   const der=[...postes,...candidats].map(x=>x.synchro).filter(Boolean).sort().pop();
   $('#etat').textContent=der?'à jour '+new Date(der).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
@@ -53,7 +53,7 @@ const postesOuverts=()=>{const pr=S.kv.prio||{},masq=new Set(pr.masques||[]),ord
   return S.postes.filter(p=>OUVERTS.includes(p.statut)).sort((a,b)=>{const ia=ord.indexOf(String(a.id)),ib=ord.indexOf(String(b.id));return (ia<0?999:ia)-(ib<0?999:ib)||(a.ordre??999)-(b.ordre??999)})
     .map(p=>({...p,masque:masq.has(String(p.id))}))};
 
-function toast(t,annuler){const e=$('#toast');e.textContent=t;if(annuler){const b=document.createElement('button');b.textContent='Annuler';b.className='annuler';b.onclick=()=>{e.hidden=true;annuler()};e.append(b)}e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,annuler?5000:2600)}
+function toast(t,annuler,mot){const e=$('#toast');e.textContent=t;if(annuler){const b=document.createElement('button');b.textContent=mot||'Annuler';b.className='annuler';b.onclick=()=>{e.hidden=true;annuler()};e.append(b)}e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,annuler?5000:2600)}
 
 // Enregistre un changement : journal pour le Mac + copie à jour pour l'affichage
 async function changer(type,cible_id,valeur,local){
@@ -66,8 +66,8 @@ async function changer(type,cible_id,valeur,local){
 }
 
 // ---------- pages ----------
-const pages={
-  async aujourdhui(){
+Object.assign(pages,{
+  async aujourdhui(quel){
     titre('Aujourd\'hui');
     const ex=S.kv.suivi?.extras||{},rdv=[],ouverts=postesOuverts();
     for(const p of ouverts)for(const c of (ex[p.id]?.candidats||[]))rdv.push({...c,p});
@@ -94,9 +94,7 @@ const pages={
       if(ch.length||cs.some(c=>c.etape==='Présenté'))return[3,(ch.length||cs.filter(c=>c.etape==='Présenté').length)+' présenté(s)'];
       if(cs.some(c=>c.etape==='RDV'))return[2,cs.filter(c=>c.etape==='RDV').length+' en RDV'];if(cs.some(c=>c.etape==='Contacté'))return[1,cs.filter(c=>c.etape==='Contacté').length+' contacté(s)'];return[0,'à lancer']};
     return `
-    <p class="date">${new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}).replace(/^./,x=>x.toUpperCase())}</p>
-    ${(new Date().getHours()>=16||new Date().getHours()<10)?carteSourcing(false):''}
-    <h1 class="bonjour">Bonjour Lou,<br>${nb?nb+' chose'+(nb>1?'s':'')+' à faire':'tout est calme'}</h1>
+    ${blocEquipe(quel)}
     ${chez.length?`<h2>Chez le client <small>${chez.length}</small></h2>
     <div class="pods">${chez.map(c=>{const j=c.date&&c.date>=a?Math.round((new Date(c.date+'T12:00')-new Date(a+'T12:00'))/864e5):null;
       const bas=j===null?({'Entretien à caler':'à caler','Décision':'décision attendue','Présenté':'présenté'}[c.statut]||String(c.statut||'').toLowerCase()):(j===0?'Aujourd\'hui':j===1?'Demain':new Date(c.date+'T12:00').toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'}))+(c.heure?' · '+c.heure:'');
@@ -132,14 +130,14 @@ const pages={
   async poste(id){
     const p=poste(id);if(!p)return'<p class="vide">Poste introuvable.</p>';
     titre(titreP(p),true);
-    const cs=S.candidats.filter(c=>c.poste_id==p.id&&c.base!=='tri'),ex=(S.kv.suivi?.extras||{})[p.id]||{},atr=S.candidats.filter(c=>c.poste_id==p.id&&c.base==='tri'&&!c.en_attente).length;
+    const cs=S.candidats.filter(c=>c.poste_id==p.id&&c.base!=='tri'),ex=(S.kv.suivi?.extras||{})[p.id]||{},atr=profilsTri(p.id,false).length;
     const groupes=['Présenté','RDV','Contacté','À contacter','À voir','Recruté','Out'].map(e=>[e,cs.filter(c=>c.etape===e)]).filter(([,l])=>l.length);
     return `<div class="carte"><b>${esc(p.titre)}</b><div class="petit">${esc(p.client)}</div>
       <div class="chiffres">${tag(p.statut,OUVERTS.includes(p.statut)?'':'gris')}${p.salaire?tag(p.salaire,'gris'):''}${p.lieu?tag(p.lieu,'gris'):''}${p.ouvert_le?tag('ouvert le '+dateFr(p.ouvert_le),'gris'):''}</div>
       ${ex.note?`<p class="texte" style="margin:8px 0 0">« ${esc(ex.note)} »</p>`:''}</div>
       ${OUVERTS.includes(p.statut)?`<h2>Chez le client</h2><div class="liste">${(ex.candidats||[]).map(c=>`<button class="ligne" data-rdv="${p.id}|${esc(c.id)}"><span class="t"><span class="n">${esc(c.nom)}</span><span class="s">${c.date?dateFr(c.date):''}${c.heure?' · '+esc(c.heure):''}${c.etape?' · '+esc(c.etape):''}</span></span>${tag(c.statut,coulStatut(c.statut))}</button>`).join('')}<button class="ligne" data-rdv="${p.id}|"><span class="t"><span class="n" style="color:var(--accent)">+ Ajouter un candidat chez le client</span></span></button></div>
       <div class="actions"><button class="btn sec" data-pnote="${p.id}">${ex.note?'Modifier':'Écrire'} la note du poste</button></div>`:''}
-      ${atr?`<a class="carte" style="display:block" href="#sourcing/${p.id}">✚ ${atr} profil(s) à trier dans le Sourcing ›</a>`:''}
+      ${atr?`<a class="carte" style="display:block" href="#sourcing/${p.id}">${atr} profil(s) à trier avec Tristan ›</a>`:''}
       ${groupes.map(([e,l])=>`<h2>${esc(e)} · ${l.length}</h2><div class="liste">${l.map(ligneCand).join('')}</div>`).join('')||'<p class="vide">Aucun candidat en cours en ligne pour ce poste.</p>'}
       ${p.brief?`<details><summary>Brief du poste</summary><div class="carte texte">${esc(p.brief)}</div></details>`:''}`;
   },
@@ -161,7 +159,7 @@ const pages={
       ${c.titre||c.entreprise?`<div>${esc(c.titre||'')}${c.entreprise?' · '+esc(c.entreprise):''}</div>`:''}
       ${c.ville?`<div class="petit">${esc(c.ville)}</div>`:''}
       <div class="chiffres">${tag(c.etape,coulEtape(c.etape))}${c.suivi?tag(c.suivi,A_TRAITER.includes(c.suivi)?'warn':'gris'):''}${c.verdict?tag(c.verdict,'gris'):''}</div>
-      <button class="btn" style="width:100%;margin-top:14px" data-cand="${c.id}">Pour faire quoi ?</button></div>
+      ${lienIn(c.linkedin)?boutonIn(c.linkedin):''}<button class="btn" style="width:100%;margin-top:10px" data-cand="${c.id}">Pour faire quoi ?</button></div>
     <div class="liste">
       <div class="champ"><label>Poste</label><span class="v">${p?`<a href="#poste/${p.id}">${esc(titreP(p))} · ${esc(clientCourt(p))}</a>`:'—'}</span></div>
       <div class="champ"><label for="cetape">Étape</label><select id="cetape">${ETAPES.concat(ETAPES.includes(c.etape)||!c.etape?[]:[c.etape]).map(e=>`<option ${e===c.etape?'selected':''}>${esc(e)}</option>`).join('')}${c.etape?'':'<option selected value="">—</option>'}</select></div>
@@ -199,7 +197,7 @@ const pages={
     <form id="ajnote" data-ent="${x.id}"><textarea id="ntexte" placeholder="Appel, rendez-vous, relance…" required></textarea><div class="actions"><button class="btn">Enregistrer la note</button></div></form>
     <h2>Historique</h2>${blocNotes(notes)}`;
   },
-};
+});
 // ---------- Ma semaine (« chez le client ») : modifiable depuis le téléphone ----------
 const extras=pid=>{const k=S.kv.suivi||(S.kv.suivi={});k.extras=k.extras||{};return k.extras[pid]||(k.extras[pid]={candidats:[],note:''})};
 async function majSemaine(valeur,local,garderOuvert){
@@ -260,7 +258,7 @@ function menuCand(o){
     ${fiche?.email?`<a href="mailto:${esc(fiche.email)}">${ico('mail')}E-mail</a>`:''}
     <button data-act="note">${ico('note')}Noter</button>
     ${fiche?`<a href="#c/${fiche.id}" data-act="fermer">${ico('fiche')}Sa fiche</a>`:''}
-    ${fiche?.linkedin?`<a href="${esc(fiche.linkedin)}" target="_blank" rel="noopener">${ico('in')}LinkedIn</a>`:''}
+    ${lienIn(fiche?.linkedin)?`<a href="${esc(lienIn(fiche.linkedin))}" target="_blank" rel="noopener">${ico('in')}LinkedIn</a>`:''}
   </div>
   ${sem?`<h4>Chez le client, en un geste</h4>${chips(STATUTS,sem.statut,'statut')}`:''}
   ${fiche?`<h4>Où en est ${esc(fiche.prenom||'la personne')}</h4>${chips(['À contacter','Contacté','RDV','Présenté','Out'],fiche.etape,'etape')}
@@ -343,91 +341,17 @@ async function reglerSourcing(b){
       if(choix==='arreter')p.statut='En pause';if(choix==='reprendre')p.statut='Sourcing en cours'});
     majBadge();afficher.garde=true;afficher()}catch{}
 }
-function majBadge(){try{const {c}=choixSourcing(),n=S.postes.filter(p=>p.statut==='Sourcing en cours'&&!c[p.id]).length,h=new Date().getHours();
-  const voir=n&&(h>=16||h<10);document.querySelector('#bas a[data-p=sourcing]')?.classList.toggle('pastille',!!voir);
-  if(navigator.setAppBadge)voir?navigator.setAppBadge(n):navigator.clearAppBadge()}catch{}}
+function majBadge(){try{const n=attendent(),t=n.octave+n.apolline;if(navigator.setAppBadge)t?navigator.setAppBadge(t):navigator.clearAppBadge()}catch{}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-rg]');if(b)reglerSourcing(b)});
 
 // ---------- Sourcing façon Tinder : une pile de profils par poste ----------
-const VERDICT={ok:['Excellent','ok'],mid:['Transférable','warn'],bof:['Bof','gris']};
 const aTrier=(tard)=>S.candidats.filter(c=>c.base==='tri'&&!!c.en_attente===!!tard&&OUVERTS.includes(poste(c.poste_id)?.statut));
 const ordreTri=(a,b)=>(a.rang??1e9)-(b.rang??1e9)||String(b.cree||'').localeCompare(a.cree||'');
 let PILE={pid:null,tard:false,fait:[]};
-pages.sourcing=async(pid)=>{
-  const vus=aTrier(),ids=[...new Set(vus.map(c=>c.poste_id))].sort((a,b)=>vus.filter(c=>c.poste_id==b).length-vus.filter(c=>c.poste_id==a).length);
-  if(!pid){
-    titre('Sourcing');
-    return `${carteSourcing(true)}<h1 class="bonjour" style="font-size:30px;margin-top:22px">${vus.length?vus.length+' profil'+(vus.length>1?'s':'')+' à trier':'Tout est trié'}</h1>
-    ${ids.concat([...new Set(aTrier(true).map(c=>c.poste_id))].filter(i=>!ids.includes(i))).map(i=>{const p=poste(i),n=vus.filter(c=>c.poste_id==i),t=aTrier(true).filter(c=>c.poste_id==i).length;return `<a class="ligne" href="#sourcing/${i}"><span class="av" style="background:var(--accent);color:#fff">${n.length}</span><span class="t"><span class="n">${esc(titreP(p))}</span><span class="s">${esc(clientCourt(p))} · ${n.filter(c=>c.verdict==='ok').length} excellent(s)${t?' · '+t+' pour plus tard':''}</span></span><span class="fl">›</span></a>`}).join('')
-      ||'<p class="vide">Le prochain lot arrive après le sourcing de la nuit.</p>'}
-    <p class="petit" style="margin-top:14px">Dans chaque poste : glisse à droite pour que le profil soit contacté, à gauche pour l'écarter.</p>`;
-  }
-  const tard=String(pid).endsWith('t');pid=parseInt(pid);
-  const p=poste(pid);titre(p?(tard?'Plus tard · ':'')+titreP(p):'Sourcing',true);
-  if(PILE.pid!==pid||PILE.tard!==tard)PILE={pid,tard,fait:[]};
-  const nt=aTrier(true).filter(c=>c.poste_id==pid).length;
-  return `${tard?`<p class="petit" style="margin:0 2px 8px">Les profils que tu as mis de côté. <a href="#sourcing/${pid}">Retour à la pile</a></p>`:nt?`<a class="plustard-lien" href="#sourcing/${pid}t">${nt} profil${nt>1?'s':''} mis de côté pour plus tard ›</a>`:''}
-    <div class="pile" id="pile"></div>
-    <div class="boutons-pile"><button class="rond-b non" data-pile="ecarter" aria-label="Écarter">✕</button><button class="rond-b petit-b" data-pile="annuler" aria-label="Annuler le dernier">↺</button><button class="rond-b petit-b" data-pile="tard" aria-label="Plus tard">Plus<br>tard</button><button class="rond-b petit-b" data-pile="vivier" aria-label="Ranger au vivier">Vivier</button><button class="rond-b oui" data-pile="contacter" aria-label="À contacter">✓</button></div>
-    <p class="petit" id="pilecompte" style="text-align:center"></p>`;
-};
 function grilleHtml(c){const g=c.grille;if(!g||!g.lignes)return '';
   const mk=o=>o===1?'<i class="gk ok">✓</i>':o===0?'<i class="gk ko">✕</i>':'<i class="gk q">?</i>';
   return `<div class="grille">${g.score?`<b class="cs-t">Critères du poste <span class="score">${esc(g.score)}</span></b>`:''}
     ${g.lignes.map((l,i)=>`<div class="gl${i===3?' sep':''}">${mk(l.ok)}<span class="gc">${esc(l.c)}</span><span class="gv">${esc(l.v||'')}</span></div>`).join('')}</div>`}
-function carteSrc(c,dessous){
-  const [v,cl]=VERDICT[c.verdict]||['',''];
-  return `<article class="carte-src${dessous?' dessous':''}" data-id="${c.id}">
-    <span class="tampon oui-t">CONTACTER</span><span class="tampon non-t">NON</span>
-    <div class="cs-haut"><span class="rond">${esc(initiales(nomC(c)))}</span><span class="cs-droite">${c.linkedin?`<a class="cs-lien" href="${esc(c.linkedin)}" target="_blank" rel="noopener">LinkedIn ›</a>`:''}${v?`<span class="tag ${cl}">${v}</span>`:''}</span></div>
-    <h3>${esc(nomC(c))}</h3>
-    <p class="cs-poste">${esc([c.titre,c.entreprise].filter(Boolean).join(' · '))||'&nbsp;'}</p>
-    ${c.ville?`<p class="cs-ville">${esc(c.ville)}</p>`:''}
-    <div class="chiffres">${c.annees_exp?tag(c.annees_exp+' an'+(+c.annees_exp>1?'s':'')+' d\'exp.','gris'):''}${c.source?tag(c.source,'gris'):''}</div>
-    <div class="cs-corps">${grilleHtml(c)}
-    <div class="cs-avis">${c.parcours?`<b class="cs-t">Parcours</b>${esc(c.parcours)}`:''}${c.note?`<b class="cs-t">Avis du sourcing</b>${esc(c.note)}`:''}${!c.parcours&&!c.note?'<span class="petit">Rien de lu sur son parcours.</span>':''}
-      ${(c.parcours||'').length+(c.note||'').length<220?'<p class="cs-maigre">Parcours peu détaillé : regarde son LinkedIn avant de choisir.</p>':''}</div></div>
-  </article>`;
-}
-function dessinerPile(){
-  const el=$('#pile');if(!el)return;
-  const l=aTrier(PILE.tard).filter(c=>c.poste_id==PILE.pid).sort(ordreTri);
-  $('#pilecompte').textContent=l.length?`${l.length} profil${l.length>1?'s':''} à trier`:'';
-  el.innerHTML=l.length?l.slice(0,2).reverse().map((c,i,arr)=>carteSrc(c,arr.length===2&&i===0)).join(''):`<div class="pile-vide"><b>${PILE.tard?'Plus rien de côté':'Tout est trié pour ce poste'}</b><span class="petit">${PILE.tard?'Tous tes profils mis de côté sont triés.':'Le prochain lot arrive après le sourcing de la nuit.'}</span><a class="btn sec" href="${PILE.tard?'#sourcing/'+PILE.pid:'#sourcing'}">${PILE.tard?'Retour à la pile':'Autres postes'}</a></div>`;
-  document.querySelectorAll('.boutons-pile [data-pile]:not([data-pile=annuler])').forEach(b=>b.disabled=!l.length);
-  const ann=document.querySelector('[data-pile=annuler]');if(ann)ann.disabled=!PILE.fait.length;
-  const haut=el.querySelector('.carte-src:not(.dessous)');if(haut)glisserCarte(haut);
-}
-function glisserCarte(k){
-  let x0=0,y0=0,dx=0,actif=false,vertical=false;
-  k.addEventListener('pointerdown',e=>{if(e.target.closest('a'))return;actif=true;vertical=false;x0=e.clientX;y0=e.clientY;dx=0;k.style.transition='none';k.setPointerCapture(e.pointerId)});
-  k.addEventListener('pointermove',e=>{if(!actif)return;dx=e.clientX-x0;const dy=e.clientY-y0;
-    if(!vertical&&Math.abs(dy)>Math.abs(dx)+6&&Math.abs(dx)<12){vertical=true}
-    if(vertical)return;
-    k.style.transform=`translateX(${dx}px) rotate(${dx/18}deg)`;
-    k.querySelector('.oui-t').style.opacity=Math.max(0,Math.min(1,dx/90));k.querySelector('.non-t').style.opacity=Math.max(0,Math.min(1,-dx/90))});
-  const fin=()=>{if(!actif)return;actif=false;if(vertical||Math.abs(dx)<100){k.style.transition='transform .25s';k.style.transform='';k.querySelectorAll('.tampon').forEach(t=>t.style.opacity=0);return}
-    decider(dx>0?'contacter':'ecarter',k)};
-  k.addEventListener('pointerup',fin);k.addEventListener('pointercancel',fin);
-}
-const DECISIONS={tard:[{en_attente:1},'mis de côté pour plus tard'],contacter:[{base:'process',etape:'À contacter',en_attente:0},'à contacter'],ecarter:[{base:'ecarte',en_attente:0},'écarté'],vivier:[{base:'vivier',en_attente:0},'rangé au vivier']};
-async function decider(a,k){
-  k=k||document.querySelector('.carte-src:not(.dessous)');if(!k)return;
-  const c=S.candidats.find(x=>x.id==k.dataset.id),[vals,mot]=DECISIONS[a],avant={base:c.base,etape:c.etape??null,en_attente:c.en_attente||0};
-  const sens=a==='contacter'?1:a==='ecarter'?-1:0;
-  if(a==='tard'&&PILE.tard)return;
-  k.style.transition='transform .3s,opacity .3s';k.style.transform=sens?`translateX(${sens*130}%) rotate(${sens*18}deg)`:'translateY(-30%) scale(.9)';k.style.opacity=0;
-  try{await changer('cand_maj',c.id,{vals,texte:`Sourcing sur le téléphone : ${mot}`},async()=>{await DB.maj('candidats',c.id,vals);Object.assign(c,vals)});
-    PILE.fait.push({id:c.id,avant,mot});setTimeout(dessinerPile,250);
-    if(a==='contacter')toast(nomC(c)+' : à contacter');if(a==='tard')toast(nomC(c)+' : pour plus tard');if(a==='tard'&&!PILE.tard)setTimeout(()=>{afficher.garde=true;afficher()},260)}
-  catch{k.style.transform='';k.style.opacity=1}
-}
-async function annulerPile(){
-  const d=PILE.fait.pop();if(!d)return;const c=S.candidats.find(x=>x.id===d.id),vals={base:'tri',etape:d.avant.etape,en_attente:d.avant.en_attente};
-  try{await changer('cand_maj',c.id,{vals,texte:`Sourcing sur le téléphone : « ${d.mot} » annulé`},async()=>{await DB.maj('candidats',c.id,vals);Object.assign(c,vals)});dessinerPile();toast(nomC(c)+' revient dans la pile')}catch{PILE.fait.push(d)}
-}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-pile]');if(!b||b.disabled)return;const a=b.dataset.pile;a==='annuler'?annulerPile():decider(a)});
-
 // ---------- Commercial : clients, relances, offres repérées, campagnes ----------
 const ST_OFFRE=['Brouillons prêts','Envoyé','En cours','Réponse positive','Réponse négative','Réponse','Pas d\'email','Poste pourvu','Écarté par Lou'];
 pages.commercial=async(onglet)=>{
@@ -555,7 +479,7 @@ $('#plus').onclick=feuillePlus;
 async function afficher(){
   const h=(location.hash||'#aujourdhui').slice(1),[nom,id]=h.split('/');
   const f=pages[nom]?nom:'aujourdhui';
-  document.querySelectorAll('#bas a').forEach(a=>a.classList.toggle('on',a.dataset.p===({poste:'postes',c:'',candidats:'',e:'commercial',clients:'commercial'}[f]??f)));
+  document.querySelectorAll('#bas a').forEach(a=>a.classList.toggle('on',a.dataset.p===({poste:'postes',c:'',candidats:'',e:'commercial',clients:'commercial',sourcing:'aujourdhui'}[f]??f)));
   try{$('#vue').innerHTML=await pages[f](id)}catch(e){console.error(e);$('#vue').innerHTML='<p class="vide">Impossible de charger. Vérifie le réseau.</p>'}
   document.body.classList.toggle('accueil',f==='aujourdhui');majBadge();
   if(f==='sourcing')dessinerPile();
