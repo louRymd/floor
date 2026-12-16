@@ -393,14 +393,15 @@ const reponseDe=v=>{const L=filDe(v.qui,v.poste),i=L.findLastIndex(m=>m.qui==='l
 function majTous(){
   const z=$('#filtous');if(!z)return;
   const F=S.kv.equipe?.tous||[],att=S.attente.filter(a=>a.type==='equipe'&&a.valeur.action==='tous'&&!F.some(m=>m.ref===a.valeur.ref));
+  const vus=majTous.vus=majTous.vus||{};
   const h=F.slice(-4).map(m=>`<div class="moi">${esc(m.texte)}</div>${m.vers.map((v,i)=>{
       const rep=v.souci?null:reponseDe(v),qui=PERSOS[v.qui][0],sur=v.poste?' · '+esc(nomP(v.poste)):'';
       const corps=v.souci==='poste'?`C'est pour moi, mais sur quel poste ?<span class="choixp">${postesOuverts().filter(p=>p.statut==='Sourcing en cours'&&!p.masque).map(p=>`<button data-pour="${m.ref}|${i}|${p.id}">${esc(titreP(p))}</button>`).join('')}</span>`
         :v.souci==='occupé'?'<i>Je finis quelque chose et je le prends.</i>'
         :v.souci?`Je ne l'ai pas eu : ${esc(v.souci)}. <button class="lien" data-pour="${m.ref}|${i}|${v.poste||''}">Renvoyer</button>`
-        :v.qui==='octave'?'C\'est noté, Lou. Ma réponse est sur le Mac.':rep?.statut==='cours'||!rep?'<i>Je le prends, j\'y réfléchis…</i>':esc(rep.texte);
+        :v.reponse?esc(v.reponse):v.qui==='octave'?'C\'est noté, Lou. Ma réponse est sur le Mac.':rep?.statut==='cours'||!rep?'<i>Je le prends, j\'y réfléchis…</i>':esc(rep.texte);
       return `<div class="prend">${visage(v.qui)}<div class="lui"><b>${qui}${sur}</b>${v.souci&&S.attente.some(a=>a.type==='equipe'&&a.valeur.action==='preciser'&&a.valeur.ref===m.ref&&a.valeur.i===i)?'<i>Transmis.</i>':corps}</div></div>`}).join('')}`).join('')
-    +att.map(a=>`<div class="moi">${esc(a.valeur.texte)}</div><p class="petit">Transmis. L'équipe le prend dans 1 ou 2 minutes si le Mac est allumé.</p>`).join('');
+    +att.map(a=>`<div class="moi">${esc(a.valeur.texte)}</div><p class="petit">${Date.now()-(vus[a.valeur.ref]=vus[a.valeur.ref]||Date.parse(a.cree)||Date.now())>9e4?'Ton Mac a l\'air éteint ou en veille. Ils te répondront dès qu\'il se réveille.':'<i>Ils lisent ton message…</i>'}</p>`).join('');
   if(z.dataset.h===h)return;z.dataset.h=h;z.innerHTML=h;
   const d=[...z.querySelectorAll('.moi')].at(-1);if(d)z.scrollTop+=d.getBoundingClientRect().top-z.getBoundingClientRect().top-6;
 }
@@ -432,7 +433,7 @@ function majFil(){
 }
 // Conversation ouverte : on regarde toutes les 15 secondes si la réponse est arrivée
 function suivre(){clearInterval(suivre.t);suivre.t=setInterval(async()=>{if(!($('#fil')||$('#filtous'))||!$('#feuille').open)return clearInterval(suivre.t);if(document.hidden)return;
-  try{const [k]=await DB.ou('kv','cle','equipe','cle');if(k){const d=JSON.parse(k.valeur);S.kv.equipe=d;majFil();majTous()}}catch{}},15000)}
+  try{const [k]=await DB.ou('kv','cle','equipe','cle');if(k){const d=JSON.parse(k.valeur);S.kv.equipe=d;majFil();majTous()}}catch{}},5000)}
 
 document.addEventListener('click',async e=>{
   const c=s=>e.target.closest(s);let b;
