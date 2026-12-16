@@ -65,39 +65,21 @@ async function changer(type,cible_id,valeur,local){
   }catch(e){console.error(e);toast('Pas enregistré : vérifie le réseau et réessaie');throw e}
 }
 
-// Ce qui attend Lou en dehors de l'équipe : chaque personne une seule fois, avec le geste à faire
-function aFaire(){
+// Les candidats chez un client, l'entretien le plus proche d'abord
+function chezClient(){
   const ex=S.kv.suivi?.extras||{},a=auj(),jour=d=>Math.round((new Date(d+'T12:00')-new Date(a+'T12:00'))/864e5);
   const chez=postesOuverts().flatMap(p=>(ex[p.id]?.candidats||[]).filter(c=>!['Placé','Arrêté'].includes(c.statut)).map(c=>{
     const venir=c.date&&c.date>=a&&c.statut!=='Décision',passe=['Entretien','2e entretien'].includes(c.statut)&&!venir,j=venir?jour(c.date):null;
     const [k,go,s]=c.statut==='Décision'?[2,'Relancer','Attend la décision']:venir?[j<=1?0:3,j===0?'Aujourd\'hui':j===1?'Demain':new Date(c.date+'T12:00').toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'}),c.statut+(c.heure?' à '+c.heure:'')]
       :c.statut==='Entretien à caler'||passe?[1,'Caler',passe?'Entretien passé ou sans date':'Entretien à caler']:[4,'Voir',c.statut||''];
     return{k,go,urg:k<=1,t:c.nom,s:s+' · '+clientCourt(p),tri:c.date||'9',attr:`data-rdv="${p.id}|${esc(c.id)}"`}})).sort((x,y)=>x.k-y.k||x.tri.localeCompare(y.tri));
-  const lib={'A répondu':['A répondu','Répondre'],'À appeler':['À appeler','Appeler'],'Brouillon prêt':['Brouillon prêt','Envoyer']};
-  const attente=S.candidats.filter(c=>A_TRAITER.includes(c.suivi)&&c.base!=='tri'&&c.etape!=='Out'&&OUVERTS.includes(poste(c.poste_id)?.statut))
-    .map(c=>({id:c.id,t:nomC(c),s:lib[c.suivi][0]+(c.dernier_contact?' le '+dateFr(String(c.dernier_contact).slice(0,10)):'')+' · '+titreP(poste(c.poste_id)),go:lib[c.suivi][1],urg:c.suivi==='A répondu',attr:`data-cand="${c.id}"`}))
-    .sort((x,y)=>y.urg-x.urg);
-  const todos=S.todos.filter(t=>!t.fait).sort((x,y)=>(x.rang??999)-(y.rang??999)||String(x.echeance||'9').localeCompare(String(y.echeance||'9')));
-  return{chez,attente,todos};
+  return chez;
 }
 
 // ---------- pages ----------
 Object.assign(pages,{
   async aujourdhui(quel){titre('L\'équipe');return blocEquipe(quel)},
-  async afaire(){
-    titre('À faire');
-    const {chez,attente,todos}=aFaire(),faits=S.todos.filter(t=>t.fait).sort((x,y)=>String(y.fait_le).localeCompare(String(x.fait_le))).slice(0,5);
-    const ligneA=x=>`<button class="ligne" ${x.attr}><span class="av">${esc(initiales(x.t))}</span><span class="t"><span class="n">${esc(x.t)}</span><span class="s">${esc(x.s)||'&nbsp;'}</span></span><span class="go ${x.urg?'urg':''}">${esc(x.go)}</span></button>`;
-    return `<h2>Chez le client <small>${chez.length||''}</small></h2>
-    ${chez.length?`<div class="liste">${chez.map(ligneA).join('')}</div>`:'<p class="vide">Personne chez un client en ce moment.</p>'}
-    ${attente.length?`<h2>Ils attendent ta réponse <small>${attente.length}</small></h2><p class="petit" style="margin:-4px 2px 10px">Glisse une ligne sur le côté si tu n'as rien à faire avec.</p>
-      <div class="liste" id="attente">${attente.map((x,i)=>ligneA(x).replace('<button class="ligne"',`<button class="ligne glisse" data-glisse="${x.id}"${i>=5?' hidden':''}`)).join('')}</div>
-      ${attente.length>5?`<button class="btn sec" style="width:100%" id="voirtout">Voir les ${attente.length-5} autres</button>`:''}`:''}
-    <h2>Mes tâches <small>${todos.length||''}</small></h2>
-    ${todos.length?`<div class="liste" id="todos">${todos.map(ligneTodo).join('')}</div>`:'<p class="vide">Aucune tâche. Touche + en haut pour en noter une.</p>'}
-    ${faits.length?`<details><summary>Faites récemment</summary><div class="liste">${faits.map(ligneTodo).join('')}</div></details>`:''}
-    <p class="petit" style="text-align:center;margin-top:28px"><button class="lien" id="sortir">Se déconnecter</button></p>`;
-  },
+  async afaire(){location.replace('#aujourdhui');return ''},
   async postes(){
     titre('Postes');
     const ps=postesOuverts().filter(p=>!p.masque),ex=S.kv.suivi?.extras||{};
@@ -107,7 +89,8 @@ Object.assign(pages,{
       if(n('Présenté'))return[3,pl(n('Présenté'),'présenté')];if(n('RDV'))return[2,n('RDV')+' en rendez-vous'];if(n('Contacté'))return[1,pl(n('Contacté'),'contacté')];return[0,'Personne contacté pour l\'instant']};
     const carte=p=>{const [k,t]=ou(p);return `<a class="carte cposte" href="#poste/${p.id}"><b>${esc(titreP(p))}</b>${p.statut==='En pause'?tag('En pause','gris'):''}
       <span class="petit">${esc(clientCourt(p))}${lieuP(p)?' · '+esc(lieuP(p)):''}</span><span class="pip">${[1,2,3,4,5].map(i=>`<i class="${i<=k?'f':''}"></i>`).join('')}</span><span class="ou">${esc(t)}</span></a>`};
-    return ps.map(carte).join('')+(autres.length?`<details><summary>Autres postes ouverts (${autres.length})</summary>${autres.map(carte).join('')}</details>`:'')
+    const chez=chezClient();
+    return (chez.length?`<h2>Chez le client <small>pense à les appeler avant</small></h2><div class="defile">${chez.map(x=>`<button class="pc chez ${x.k===0?'proche':''}" ${x.attr}><span class="qd">${esc(x.go==='Caler'?'À caler':x.go==='Relancer'?'Décision attendue':x.go==='Voir'?'Présenté':x.go)}</span><b>${esc(x.t)}</b><em>${esc(x.s)}</em></button>`).join('')}</div><h2>Mes postes <small>${ps.length}</small></h2>`:'')+ps.map(carte).join('')+(autres.length?`<details><summary>Autres postes ouverts (${autres.length})</summary>${autres.map(carte).join('')}</details>`:'')
       +`<details><summary>Postes fermés et pourvus</summary><div class="liste">${S.postes.filter(p=>!OUVERTS.includes(p.statut)).map(p=>`<a class="ligne" href="#poste/${p.id}"><span class="t"><span class="n">${esc(p.titre)}</span><span class="s">${esc(clientCourt(p))}</span></span>${tag(p.statut,'gris')}</a>`).join('')}</div></details>`;
   },
   async poste(id){
@@ -303,29 +286,15 @@ function prochainSourcing(){const d=new Date();if(d.getDay()>=1&&d.getDay()<=5&&
 const jourIso=d=>new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
 function choixSourcing(){const pour=jourIso(prochainSourcing()),c={...((S.kv.sourcing_choix||{})[pour]||{})};
   for(const a of S.attente)if(a.type==='sourcing'&&a.valeur?.pour===pour)c[a.cible_id]=a.valeur.choix;return {pour,c}}
-function carteSourcing(complete){
-  const {pour,c}=choixSourcing(),d=new Date(pour+'T10:00'),auj0=jourIso(new Date());
-  const dem=new Date();dem.setDate(dem.getDate()+1);const quand=(pour===auj0?'ce matin':pour===jourIso(dem)?'demain':d.toLocaleDateString('fr-FR',{weekday:'long'}))+' à 10h';
-  const actifs=S.postes.filter(p=>p.statut==='Sourcing en cours'),pause=S.postes.filter(p=>p.statut==='En pause');
-  const restants=actifs.filter(p=>!c[p.id]).length;
-  if(!complete&&!restants)return '';
-  return `<section class="cs-reglage" id="reglage"><h2 style="margin-top:0">Sourcing ${esc(quand)} <small>${restants?restants+' à régler':'tout est réglé'}</small></h2>
-    <p class="petit" style="margin:-4px 2px 10px">Sans réponse, on continue comme avant.</p>
-    ${actifs.map(p=>`<div class="rg"><div class="rg-t"><b>${esc(titreP(p))}</b><span class="petit">${esc(clientCourt(p))}</span></div>
-      <div class="seg">${CHOIX_S.map(([k,l])=>`<button class="${(c[p.id]||'')===k?'on '+k:''}" data-rg="${p.id}|${k}">${l}</button>`).join('')}</div></div>`).join('')}
-    ${pause.length?`<details ${complete?'open':''}><summary>En pause (${pause.length})</summary>${pause.map(p=>`<div class="rg"><div class="rg-t"><b>${esc(titreP(p))}</b><span class="petit">${esc(clientCourt(p))}</span></div>
-      <div class="seg">${c[p.id]==='reprendre'?'<button class="on continuer" disabled>Reprend '+esc(quand)+'</button>':`<button data-rg="${p.id}|reprendre">Reprendre</button>`}</div></div>`).join('')}</details>`:''}
-  </section>`;
-}
-async function reglerSourcing(b){
-  const [pid,choix]=b.dataset.rg.split('|'),p=poste(pid),{pour}=choixSourcing();
-  if(choix==='arreter'&&!confirm(`Mettre « ${titreP(p)} » en pause jusqu'à ce que tu le reprennes ?`))return;
+const quandS=()=>{const {pour}=choixSourcing(),dem=new Date();dem.setDate(dem.getDate()+1);return pour===jourIso(new Date())?'ce matin':pour===jourIso(dem)?'demain':new Date(pour+'T10:00').toLocaleDateString('fr-FR',{weekday:'long'})};
+const aRegler=()=>{const {c}=choixSourcing();return postesOuverts().filter(p=>p.statut==='Sourcing en cours'&&!p.masque&&!c[p.id])};
+async function reglerSourcing(pid,choix){
+  const p=poste(pid),{pour}=choixSourcing();
+  if(choix==='arreter'&&!confirm(`Mettre « ${titreP(p)} » en pause jusqu'à ce que tu le reprennes ?`))return false;
   try{await changer('sourcing',+pid,{choix,pour},async()=>{S.attente.push({type:'sourcing',cible_id:+pid,valeur:{choix,pour}});
-      if(choix==='arreter')p.statut='En pause';if(choix==='reprendre')p.statut='Sourcing en cours'});
-    majBadge();afficher.garde=true;afficher()}catch{}
+      if(choix==='arreter')p.statut='En pause';if(choix==='reprendre')p.statut='Sourcing en cours'});majBadge();return true}catch{return false}
 }
-function majBadge(){try{const n=attendent(),t=n.octave+n.apolline;if(navigator.setAppBadge)t?navigator.setAppBadge(t):navigator.clearAppBadge()}catch{}}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-rg]');if(b)reglerSourcing(b)});
+function majBadge(){try{const n=attendent(),t=n.octave+n.apolline+n.xavier;if(navigator.setAppBadge)t?navigator.setAppBadge(t):navigator.clearAppBadge()}catch{}}
 
 // ---------- Sourcing façon Tinder : une pile de profils par poste ----------
 const aTrier=(tard)=>S.candidats.filter(c=>c.base==='tri'&&!!c.en_attente===!!tard&&OUVERTS.includes(poste(c.poste_id)?.statut));
@@ -432,26 +401,6 @@ function remplirListeCand(){
   $('#ncand').textContent=l.length+' candidat(s)'+(l.length>200?' · 200 affichés, affine la recherche':'');
 }
 
-// ---------- glisser une ligne pour la retirer de « qui attendent » ----------
-let G=null;
-document.addEventListener('touchstart',e=>{const l=e.target.closest('[data-glisse]');if(!l)return;G={l,x:e.touches[0].clientX,y:e.touches[0].clientY,dx:0,on:false}},{passive:true});
-document.addEventListener('touchmove',e=>{if(!G)return;const dx=e.touches[0].clientX-G.x,dy=e.touches[0].clientY-G.y;
-  if(!G.on){if(Math.abs(dy)>Math.abs(dx)&&Math.abs(dy)>8){G=null;return}if(Math.abs(dx)<10)return;G.on=true}
-  G.dx=dx;G.l.style.transition='none';G.l.style.transform=`translateX(${dx}px)`;G.l.style.opacity=String(Math.max(.25,1-Math.abs(dx)/260))},{passive:true});
-document.addEventListener('touchend',()=>{if(!G)return;const {l,dx,on}=G;G=null;if(!on)return;
-  l.style.transition='transform .2s,opacity .2s';
-  if(Math.abs(dx)<90){l.style.transform='';l.style.opacity='';return}
-  l.style.transform=`translateX(${dx>0?'110%':'-110%'})`;l.style.opacity='0';l.dataset.glisse_fait='1';
-  setTimeout(()=>retirerAttente(+l.dataset.glisse,l),200)});
-document.addEventListener('click',e=>{const l=e.target.closest('[data-glisse_fait]');if(l){e.stopImmediatePropagation();e.preventDefault()}},true);
-async function retirerAttente(id,l){
-  const c=S.candidats.find(x=>x.id===id),avant=c.suivi??null;l.hidden=true;
-  try{await changer('suivi',id,{suivi:'',avant},async()=>{await DB.maj('candidats',id,{suivi:''});c.suivi=''});
-    toast(nomC(c)+' retiré de la liste',async()=>{try{await changer('suivi',id,{suivi:avant,avant:''},async()=>{await DB.maj('candidats',id,{suivi:avant});c.suivi=avant});afficher.garde=true;afficher()}catch{}})}
-  catch{l.hidden=false;l.style.transform='';l.style.opacity='';delete l.dataset.glisse_fait}
-}
-document.addEventListener('click',e=>{if(e.target.id==='voirtout'){document.querySelectorAll('#attente [hidden]').forEach(x=>x.hidden=false);e.target.remove()}});
-
 // ---------- le + : ajouter vite, d'où qu'on soit ----------
 function feuillePlus(){
   const f=$('#feuille'),ps=postesOuverts();
@@ -459,7 +408,7 @@ function feuillePlus(){
     <button data-plus="tache">${ico('tache')}Une tâche</button>
     <button data-plus="note">${ico('note')}Une note sur un candidat</button>
     <button data-plus="rdv">${ico('cal')}Un entretien chez le client</button></div>
-    <div id="pluscorps"></div><div class="actions"><button class="btn sec" data-act="fermer">Fermer</button></div>`;
+    <div id="pluscorps"></div><div class="actions"><button class="btn sec" data-act="fermer">Fermer</button></div><p class="petit" style="text-align:center;margin:14px 0 0"><button class="lien" id="sortir">Se déconnecter</button></p>`;
   if(!f.open)f.showModal();
   f.onclick=e=>{const b=e.target.closest('[data-plus]');if(!b)return;const k=b.dataset.plus,c=$('#pluscorps');
     f.querySelectorAll('[data-plus]').forEach(x=>x.style.outline=x===b?'2px solid var(--accent)':'');
@@ -476,10 +425,10 @@ $('#plus').onclick=feuillePlus;
 async function afficher(){
   const h=(location.hash||'#aujourdhui').slice(1),[nom,id]=h.split('/');
   const f=pages[nom]?nom:'aujourdhui';
-  document.querySelectorAll('#bas a').forEach(a=>a.classList.toggle('on',a.dataset.p===({poste:'postes',c:'',candidats:'',e:'commercial',clients:'commercial',sourcing:'aujourdhui'}[f]??f)));
+  document.querySelectorAll('#bas a').forEach(a=>a.classList.toggle('on',a.dataset.p===({poste:'postes',c:'',candidats:'',e:'commercial',clients:'commercial',sourcing:'aujourdhui',messages:'aujourdhui',regler:'aujourdhui',restes:'aujourdhui'}[f]??f)));
   try{$('#vue').innerHTML=await pages[f](id)}catch(e){console.error(e);$('#vue').innerHTML='<p class="vide">Impossible de charger. Vérifie le réseau.</p>'}
   majBadge();
-  if(f==='sourcing')dessinerPile();
+  if(f==='sourcing')dessinerPile();if(f==='messages')dessinerM();if(f==='regler')dessinerX();if(f==='restes')dessinerR();
   if(f==='candidats')remplirListeCand();
   if(!afficher.garde)window.scrollTo(0,0);afficher.garde=false;
 }
