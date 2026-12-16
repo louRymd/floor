@@ -289,7 +289,7 @@ function corpsPerso(q){
   }
   if(q==='apolline'){
     const M=msgsA(),pr=M.filter(m=>m.statut==='pret'),va=M.filter(m=>['valide','en_envoi'].includes(m.statut)),co=M.filter(m=>m.statut==='cours').length,so=M.filter(m=>['erreur','doute'].includes(m.statut));
-    const pM=pileM('m'),pR=pileM('r'),vus=l=>{const n=l.filter(x=>etatT(x)==='vu').length;return n?`, dont ${n} déjà vu${n>1?'s':''}`:''},tri=pretsA().filter(x=>etatT(x)==='trie'),bl=pr.filter(m=>m.bloque);
+    const pM=pileM('m'),pR=pileM('r'),vus=l=>{const n=l.filter(x=>etatT(x)==='vu').length;return n?` · ${n} déjà vu${n>1?'s':''}`:''},tri=pretsA().filter(x=>etatT(x)==='trie'),bl=pr.filter(m=>m.bloque);
     const entree=(h,l,t,s)=>`<a class="entree" href="#messages/${h}"><b>${l.length}</b><span>${t}<small>${s}${vus(l)}</small></span><i aria-hidden="true">›</i></a>`;
     return `${pM.length?entree('m',pM,plurT(pM.length,'Message à relire','Messages à relire'),'Rien ne part sans ton bouton'):''}
       ${pR.length?entree('r',pR,plurT(pR.length,'Personne à recontacter','Personnes à recontacter'),'Déjà dans ton outil'):''}
@@ -362,6 +362,53 @@ function ouvrirOct(id){
     ${x.champ?`<label for="ot">${esc(x.champ)}</label><textarea id="ot" rows="6">${esc(x.brouillon||'')}</textarea>`:''}
     <div class="colonne">${x.boutons.map((b,i)=>`<button class="btn ${i?'sec':''}" data-o="${esc(b.valeur)}">${esc(b.label)}</button>`).join('')}<button class="btn sec" data-o="tard">Dans une heure</button></div>`);
 }
+// ---------- le micro : un message à toute l'équipe, celui qu'il faut le prend ----------
+const Dictee=window.SpeechRecognition||window.webkitSpeechRecognition;
+let ECOUTE=null;
+function ouvrirMicro(){
+  const garde=ouvrirMicro.brouillon||'';PARLE=null;
+  feuille(`<h3>À toute l'équipe</h3><div class="ronde">${Object.keys(PERSOS).map(k=>visage(k)).join('')}</div><p class="petit" style="text-align:center">Dis ce que tu veux, celui qu'il faut le prend.</p>
+    <div class="fil" id="filtous"></div>
+    <form id="ftous"><textarea id="ptous" rows="3" required aria-label="Ton message à l'équipe" placeholder="Les profils de Lyon sont trop loin pour Grenoble…">${esc(garde)}</textarea><p class="petit" id="aide"></p>
+      <div class="actions">${Dictee&&localStorage.floor_dictee!=='non'?'<button type="button" class="btn sec" id="dicter">Dicter</button>':''}<button class="btn">Envoyer</button></div></form><p style="text-align:center;margin:4px 0 0"><button class="lien" data-ferme>Fermer</button></p>`);
+  $('#ptous').oninput=e=>ouvrirMicro.brouillon=e.target.value;
+  $('#ftous').onsubmit=async e=>{e.preventDefault();const t=$('#ptous').value.trim(),b=e.target.querySelector('.btn:not(.sec)');if(!t||b.disabled)return;b.disabled=true;arreterEcoute();
+    try{const ref=uid();await geste({agent:'tous',action:'tous',texte:t,ref});ouvrirMicro.brouillon='';if($('#ptous'))$('#ptous').value='';$('#toast').hidden=true;majTous()}catch{}b.disabled=false};
+  majTous();suivre();
+  if($('#dicter'))ecouter();else aideClavier();
+}
+function aideClavier(){const a=$('#aide');if(a)a.textContent='Pour dicter, touche le micro de ton clavier.';$('#ptous')?.focus()}
+function arreterEcoute(){const r=ECOUTE;ECOUTE=null;if(r)try{r.stop()}catch{}const b=$('#dicter');if(b){b.textContent='Dicter';b.classList.remove('ecoute')}}
+function ecouter(){
+  if(ECOUTE)return arreterEcoute();
+  const z=$('#ptous'),avant=z.value.trim(),r=new Dictee();r.lang='fr-FR';r.interimResults=true;r.continuous=true;
+  const rate=()=>{localStorage.floor_dictee='non';arreterEcoute();$('#dicter')?.remove();aideClavier()};
+  r.onresult=e=>{if(ECOUTE!==r||!$('#ptous'))return;z.value=[avant,[...e.results].map(x=>x[0].transcript.trim()).join(' ')].filter(Boolean).join(' ');ouvrirMicro.brouillon=z.value};
+  r.onerror=e=>{if(['no-speech','aborted'].includes(e.error))return;if(e.error==='network'){arreterEcoute();return aideClavier()}rate()};
+  r.onend=()=>{if(ECOUTE===r)arreterEcoute()};
+  try{r.start();ECOUTE=r;const b=$('#dicter');b.textContent='J\'écoute… stop';b.classList.add('ecoute');$('#aide').textContent=''}catch{rate()}
+}
+document.addEventListener('close',()=>arreterEcoute(),true);  // la feuille est déclarée après ce script
+const reponseDe=v=>{const L=filDe(v.qui,v.poste),i=L.findLastIndex(m=>m.qui==='lou'&&m.texte.trim()===v.texte.trim());return i<0?null:L.slice(i+1).find(m=>m.qui!=='lou')};
+function majTous(){
+  const z=$('#filtous');if(!z)return;
+  const F=S.kv.equipe?.tous||[],att=S.attente.filter(a=>a.type==='equipe'&&a.valeur.action==='tous'&&!F.some(m=>m.ref===a.valeur.ref));
+  const h=F.slice(-4).map(m=>`<div class="moi">${esc(m.texte)}</div>${m.vers.map((v,i)=>{
+      const rep=v.souci?null:reponseDe(v),qui=PERSOS[v.qui][0],sur=v.poste?' · '+esc(nomP(v.poste)):'';
+      const corps=v.souci==='poste'?`C'est pour moi, mais sur quel poste ?<span class="choixp">${postesOuverts().filter(p=>p.statut==='Sourcing en cours'&&!p.masque).map(p=>`<button data-pour="${m.ref}|${i}|${p.id}">${esc(titreP(p))}</button>`).join('')}</span>`
+        :v.souci==='occupé'?'<i>Je finis quelque chose et je le prends.</i>'
+        :v.souci?`Je ne l'ai pas eu : ${esc(v.souci)}. <button class="lien" data-pour="${m.ref}|${i}|${v.poste||''}">Renvoyer</button>`
+        :v.qui==='octave'?'C\'est noté, Lou. Ma réponse est sur le Mac.':rep?.statut==='cours'||!rep?'<i>Je le prends, j\'y réfléchis…</i>':esc(rep.texte);
+      return `<div class="prend">${visage(v.qui)}<div class="lui"><b>${qui}${sur}</b>${v.souci&&S.attente.some(a=>a.type==='equipe'&&a.valeur.action==='preciser'&&a.valeur.ref===m.ref&&a.valeur.i===i)?'<i>Transmis.</i>':corps}</div></div>`}).join('')}`).join('')
+    +att.map(a=>`<div class="moi">${esc(a.valeur.texte)}</div><p class="petit">Transmis. L'équipe le prend dans 1 ou 2 minutes si le Mac est allumé.</p>`).join('');
+  if(z.dataset.h===h)return;z.dataset.h=h;z.innerHTML=h;
+  const d=[...z.querySelectorAll('.moi')].at(-1);if(d)z.scrollTop+=d.getBoundingClientRect().top-z.getBoundingClientRect().top-6;
+}
+async function pourPoste(d){
+  const [ref,i,pid]=d.split('|'),v=(S.kv.equipe?.tous||[]).find(m=>m.ref===ref)?.vers[i];if(!v)return;
+  try{await geste({agent:'tous',action:'preciser',ref,i:+i,poste:+pid||null});majTous();toast(`Transmis à ${PERSOS[v.qui][0]}`)}catch{}
+}
+
 // ---------- parler à l'équipe ----------
 const parPoste=q=>['tristan','carla','xavier'].includes(q);
 let PARLE=null;
@@ -384,8 +431,8 @@ function majFil(){
   z.scrollTop=1e6;const b=$('#pgo');if(b)b.disabled=q!=='octave'&&(!!moi.length||L.some(m=>m.statut==='cours'));
 }
 // Conversation ouverte : on regarde toutes les 15 secondes si la réponse est arrivée
-function suivre(){clearInterval(suivre.t);suivre.t=setInterval(async()=>{if(!$('#fil')||!$('#feuille').open)return clearInterval(suivre.t);if(document.hidden)return;
-  try{const [k]=await DB.ou('kv','cle','equipe','cle');if(k){const d=JSON.parse(k.valeur);S.kv.equipe=d;majFil()}}catch{}},15000)}
+function suivre(){clearInterval(suivre.t);suivre.t=setInterval(async()=>{if(!($('#fil')||$('#filtous'))||!$('#feuille').open)return clearInterval(suivre.t);if(document.hidden)return;
+  try{const [k]=await DB.ou('kv','cle','equipe','cle');if(k){const d=JSON.parse(k.valeur);S.kv.equipe=d;majFil();majTous()}}catch{}},15000)}
 
 document.addEventListener('click',async e=>{
   const c=s=>e.target.closest(s);let b;
@@ -406,6 +453,9 @@ document.addEventListener('click',async e=>{
   if(b=c('[data-remet]')){delete TRI[b.dataset.remet];garderTri();afficher.garde=true;return afficher()}
   if(b=c('[data-reprend]')){if(await reglerSourcing(b.dataset.reprend,'reprendre')){afficher.garde=true;afficher()}return}
   if(c('#rappel'))return activerRappel();
+  if(c('#mic'))return ouvrirMicro();
+  if(c('#dicter'))return ecouter();
+  if(b=c('[data-pour]')){b.disabled=true;return pourPoste(b.dataset.pour)}
   if(c('#vurefus')){localStorage.floor_refus=lireRefus.max;S.refus=[];afficher.garde=true;return afficher()}
 });
 document.addEventListener('change',e=>{if(e.target.id==='pposte')parler(PARLE.q,e.target.value)});

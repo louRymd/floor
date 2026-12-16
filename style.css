@@ -274,3 +274,10 @@ div.lg{cursor:default}.lg>span:first-child{flex:1;min-width:0}.lg b{display:bloc
 
 .chez{text-align:left;border:0;width:176px;cursor:pointer;font:inherit}.chez b{font-size:16px;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.chez em{display:block;margin-top:2px;line-height:1.3}
 .qd{display:inline-block;font-size:13px;font-weight:600;border-radius:999px;padding:4px 11px;background:var(--soft)}.proche .qd{background:var(--accent);color:#fff}
+
+/* le micro */
+#mic{flex:none;width:60px;height:60px;margin:-22px 6px 0;border-radius:50%;border:0;background:var(--accent);display:grid;place-items:center;cursor:pointer;box-shadow:0 4px 14px #02495955}
+#mic svg{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round}
+.ronde{display:flex;justify-content:center;margin:0 0 8px}.ronde .vis+.vis{margin-left:-8px}.ronde .rd{width:46px;height:46px;box-shadow:0 0 0 2px var(--panel)}
+.prend{display:flex;gap:8px;align-items:flex-start}.prend .rd{width:32px;height:32px}.choixp{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.choixp button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:8px 12px;font-size:14px;cursor:pointer;text-align:left}
+#filtous{max-height:38vh;scroll-behavior:auto}.ronde{flex:none}#filtous:empty{display:none}.btn.ecoute{background:var(--bad);color:#fff;box-shadow:none}
